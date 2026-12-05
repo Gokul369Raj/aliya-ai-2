@@ -2,7 +2,7 @@ const fs = require('fs/promises');
 const path = require('path');
 
 const { simpleGit } = require('simple-git');
-const { buildArchitectureIntelligence } = require('./architecture-intelligence');
+const { buildArchitectureIntelligence, resolveModuleTarget } = require('./architecture-intelligence');
 const { buildCodeIntelligence } = require('./code-intelligence');
 
 const {
@@ -10,7 +10,6 @@ const {
   HARD_VISIBLE_NODE_LIMIT,
   IGNORED_DIRECTORY_NAMES,
   IGNORED_FILE_NAMES,
-  IMPORTABLE_EXTENSIONS,
   MAX_SCANNED_FILES,
   MAX_TEXT_FILE_BYTES,
   REPOS_ROOT,
@@ -157,6 +156,110 @@ function isLikelyTextFile(relativePath) {
   return TEXT_FILE_EXTENSIONS.has(path.extname(relativePath).toLowerCase());
 }
 
+/**
+ * The scan budget (MAX_SCANNED_FILES) is finite, so walk order decides which
+ * files survive the cap on a large repository. A plain alphabetical,
+ * directories-first walk spends the entire budget on vendored trees (`deps/`,
+ * `vendor/`) and harnesses (`benchmark/`) while the files that define the
+ * project — root README, LICENSE, config, the actual source folders — are
+ * still unread. That skewed window then fed every downstream detector: the
+ * root README went missing, and imports into never-scanned folders were
+ * reported as broken.
+ *
+ * Rank directories so core source is read first, tests/docs/tooling next, and
+ * vendored or generated trees last. Files are always read before
+ * subdirectories of the same folder, so root-level manifests win outright.
+ */
+const LOW_PRIORITY_DIRECTORIES = new Set([
+  'benchmark',
+  'benchmarks',
+  'bench',
+  'deps',
+  'vendor',
+  'third_party',
+  'thirdparty',
+  'external',
+  'fixtures',
+  'fixture',
+  'samples',
+  'sample',
+  'playground',
+  'generated',
+  'out',
+]);
+
+const HIGH_PRIORITY_DIRECTORIES = new Set([
+  'src',
+  'lib',
+  'app',
+  'apps',
+  'server',
+  'client',
+  'packages',
+  'cmd',
+  'internal',
+  'core',
+  'source',
+  'modules',
+  'api',
+]);
+
+function scanDirectoryTier(entryName) {
+  const lower = entryName.toLowerCase();
+  if (LOW_PRIORITY_DIRECTORIES.has(lower)) return 2;
+  if (HIGH_PRIORITY_DIRECTORIES.has(lower)) return 0;
+  return 1;
+}
+
+/** Files before directories, directories by scan tier, then alphabetically. */
+function compareScanEntries(left, right) {
+  const leftIsDirectory = left.isDirectory();
+  const rightIsDirectory = right.isDirectory();
+  if (leftIsDirectory !== rightIsDirectory) {
+    return leftIsDirectory ? 1 : -1;
+  }
+  if (leftIsDirectory) {
+    const tierDelta = scanDirectoryTier(left.name) - scanDirectoryTier(right.name);
+    if (tierDelta !== 0) {
+      return tierDelta;
+    }
+  }
+  return left.name.localeCompare(right.name);
+}
+
+/**
+ * Every file path in the repository, ignoring the same entries the scan
+ * ignores but without the MAX_SCANNED_FILES budget. Import resolution uses it
+ * so a target that exists on disk yet fell outside the scan window is never
+ * reported as a broken import.
+ */
+async function listRepositoryPaths(rootPath) {
+  const paths = new Set();
+
+  const walk = async (directory, relative) => {
+    let entries;
+    try {
+      entries = await fs.readdir(directory, { withFileTypes: true });
+    } catch {
+      return;
+    }
+
+    for (const entry of entries) {
+      if (shouldIgnoreEntry(entry.name, entry.isDirectory())) continue;
+
+      const nextRelative = normalizePathSegments(path.join(relative, entry.name));
+      if (entry.isDirectory()) {
+        await walk(path.join(directory, entry.name), nextRelative);
+      } else {
+        paths.add(nextRelative);
+      }
+    }
+  };
+
+  await walk(rootPath, '');
+  return paths;
+}
+
 async function ensureDirectory(targetPath) {
   await fs.mkdir(targetPath, { recursive: true });
 }
@@ -268,35 +371,6 @@ function extractImportSpecifiers(content) {
   }
 
   return [...specifiers];
-}
-
-function resolveModuleTarget(fromRelativePath, specifier, fileIndex) {
-  if (!specifier) {
-    return null;
-  }
-
-  if (specifier.startsWith('.')) {
-    const baseDir = path.posix.dirname(fromRelativePath);
-    const joined = path.posix.normalize(path.posix.join(baseDir, specifier));
-    const candidates = IMPORTABLE_EXTENSIONS.flatMap((ext) => [
-      `${joined}${ext}`,
-      path.posix.join(joined, `index${ext}`),
-    ]);
-
-    return candidates.find((candidate) => fileIndex.has(candidate)) || null;
-  }
-
-  if (specifier.startsWith('/')) {
-    const joined = path.posix.normalize(specifier.slice(1));
-    const candidates = IMPORTABLE_EXTENSIONS.flatMap((ext) => [
-      `${joined}${ext}`,
-      path.posix.join(joined, `index${ext}`),
-    ]);
-
-    return candidates.find((candidate) => fileIndex.has(candidate)) || null;
-  }
-
-  return null;
 }
 
 function createFolderNode(relativePath, repoName) {
@@ -420,15 +494,7 @@ async function scanRepository(repoPath, repoName, reportProgress) {
     const entries = await fs.readdir(absolutePath, { withFileTypes: true });
     const sortedEntries = entries
       .filter((entry) => !shouldIgnoreEntry(entry.name, entry.isDirectory()))
-      .sort((left, right) => {
-        if (left.isDirectory() && !right.isDirectory()) {
-          return -1;
-        }
-        if (!left.isDirectory() && right.isDirectory()) {
-          return 1;
-        }
-        return left.name.localeCompare(right.name);
-      });
+      .sort(compareScanEntries);
 
     const folderNode = {
       name: relativePath ? path.posix.basename(relativePath) : repoName,
@@ -547,13 +613,24 @@ function extractProjectDescription(readme, repoName, narrative) {
   return narrative;
 }
 
-function buildGraph({ files, folderNodes, structure, externalDependencies, rootManifest, rootReadme, repoName }) {
+function buildGraph({
+  files,
+  folderNodes,
+  structure,
+  externalDependencies,
+  rootManifest,
+  rootReadme,
+  repoName,
+  // Callers that already built the full architecture intelligence (and paid
+  // for the disk-aware import resolution) pass it in so the detector runs once.
+  architecture: prebuiltArchitecture,
+}) {
   const fileIndex = new Set(files.map((file) => file.path));
   const inbound = new Map();
   const outbound = new Map();
   const edgeKeySet = new Set();
   const edges = [];
-  const architecture = buildArchitectureIntelligence(files, repoName);
+  const architecture = prebuiltArchitecture || buildArchitectureIntelligence(files, repoName);
   const codeIntelligence = buildCodeIntelligence(files);
   const nodeAnnotations = architecture.nodeAnnotations || {};
 
@@ -756,9 +833,14 @@ async function analyzeRepository(repoUrl, reportProgress) {
   const scanResult = await scanRepository(repoCachePath, validated.repoName, reportProgress);
   reportProgress('building-graph', 78, 'Building graph model');
 
+  // The uncapped path index lets the risk detector tell "broken import" apart
+  // from "target exists but fell outside the scan budget".
+  const diskPaths = await listRepositoryPaths(repoCachePath);
+  const architecture = buildArchitectureIntelligence(scanResult.files, validated.repoName, { diskPaths });
   const analysis = buildGraph({
     ...scanResult,
     repoName: validated.repoName,
+    architecture,
   });
 
   reportProgress('building-graph', 94, 'Building search index for RAG');
@@ -815,16 +897,84 @@ function parseGitLogRecord(record) {
 // Repos we already tried (and failed) to deepen — avoids hammering the network
 // with a slow fetch every time the commit graph is opened while offline.
 const deepenAttempts = new Map();
+const deepenInFlight = new Map();
 const DEEPEN_COOLDOWN_MS = 5 * 60 * 1000;
 const DEEPEN_FETCH_TIMEOUT_MS = 45_000;
+// Reading git metadata can block indefinitely when the clone lives in a synced
+// folder whose files iCloud has evicted — `git log` then waits on fileproviderd
+// to rehydrate objects (observed at 4+ minutes). Cap every local git read so a
+// stalled filesystem degrades into an error instead of a hung request.
+const GIT_OP_TIMEOUT_MS = 20_000;
+
+/**
+ * `git log` results are stable until the clone itself changes, and the walk is
+ * not free — 150 commits with `--name-only` costs a few hundred milliseconds,
+ * and every consumer (commit graph, health score, PDF report) asks for the same
+ * history. Keep it per-process and drop it as soon as a deepen lands.
+ */
+const commitHistoryCache = new Map();
+const COMMIT_HISTORY_TTL_MS = 15 * 60 * 1000;
+
+function commitHistoryKey(repoPath, limit) {
+  return `${repoPath}:${limit}`;
+}
+
+function invalidateCommitHistory(repoPath) {
+  for (const key of commitHistoryCache.keys()) {
+    if (key.startsWith(`${repoPath}:`)) commitHistoryCache.delete(key);
+  }
+}
+
+/**
+ * Kick off the deepen fetch without awaiting it.
+ *
+ * The clone starts at `--depth 1`, so the very first commit-graph open needs a
+ * network round trip. Blocking the response on it made the graph take seconds
+ * (or the full 45s timeout on a bad connection). Instead we answer immediately
+ * with whatever is already local and let the client refresh once the fetch
+ * lands — `deepening: true` is the signal for that.
+ */
+function startDeepen(repoPath, limit, localCount) {
+  const running = deepenInFlight.get(repoPath);
+  if (running) return running;
+
+  const deepenBy = Math.max(1, limit - localCount);
+  const fetchGit = simpleGit(repoPath, { timeout: { block: DEEPEN_FETCH_TIMEOUT_MS } });
+
+  const job = (async () => {
+    try {
+      // Blobless fetch keeps the transfer small — we only need commit metadata.
+      await fetchGit.raw(['fetch', '--deepen', String(deepenBy), '--filter=blob:none', '--no-tags']);
+    } catch {
+      try {
+        await fetchGit.raw(['fetch', '--deepen', String(deepenBy), '--no-tags']);
+      } catch {
+        // Offline or the remote refused — the cooldown stops us retrying
+        // on every poll, and the client stops polling because we are no
+        // longer reported as deepening.
+      }
+    } finally {
+      deepenInFlight.delete(repoPath);
+      invalidateCommitHistory(repoPath);
+      const stillShallow = await fs
+        .access(path.join(repoPath, '.git', 'shallow'))
+        .then(() => true)
+        .catch(() => false);
+      if (!stillShallow) deepenAttempts.delete(repoPath);
+    }
+  })();
+
+  deepenInFlight.set(repoPath, job);
+  return job;
+}
 
 /**
  * Repositories are cloned with `--depth 1` so the initial scan stays fast.
  * That leaves only one commit locally, which makes the commit graph useless.
- * When commit history is requested we lazily deepen the clone — fetching only
- * commits and trees (no blobs) where the server supports partial clone.
+ * When commit history is requested we deepen the clone in the background —
+ * callers never wait on the network.
  */
-async function ensureCommitDepth(repoPath, limit) {
+async function ensureCommitDepth(repoPath, limit, timeoutMs = GIT_OP_TIMEOUT_MS) {
   try {
     const shallowPath = path.join(repoPath, '.git', 'shallow');
     const isShallow = await fs
@@ -832,7 +982,7 @@ async function ensureCommitDepth(repoPath, limit) {
       .then(() => true)
       .catch(() => false);
 
-    const git = simpleGit(repoPath);
+    const git = simpleGit(repoPath, { timeout: { block: timeoutMs } });
     const localCount = await git
       .raw(['rev-list', '--count', 'HEAD'])
       .then((value) => Number(String(value).trim()) || 0)
@@ -840,47 +990,58 @@ async function ensureCommitDepth(repoPath, limit) {
 
     if (!isShallow || localCount >= limit) {
       deepenAttempts.delete(repoPath);
-      return { deepened: false, shallow: isShallow, count: localCount };
+      return { deepened: false, shallow: isShallow, count: localCount, deepening: false };
+    }
+
+    if (deepenInFlight.has(repoPath)) {
+      return { deepened: false, shallow: true, count: localCount, deepening: true };
     }
 
     const lastAttempt = deepenAttempts.get(repoPath) || 0;
     if (Date.now() - lastAttempt < DEEPEN_COOLDOWN_MS) {
-      return { deepened: false, shallow: true, count: localCount };
+      return { deepened: false, shallow: true, count: localCount, deepening: false };
     }
     deepenAttempts.set(repoPath, Date.now());
 
-    const deepenBy = Math.max(1, limit - localCount);
-    const fetchGit = simpleGit(repoPath, { timeout: { block: DEEPEN_FETCH_TIMEOUT_MS } });
-    try {
-      // Blobless fetch keeps the transfer small — we only need commit metadata.
-      await fetchGit.raw(['fetch', '--deepen', String(deepenBy), '--filter=blob:none', '--no-tags']);
-    } catch {
-      await fetchGit.raw(['fetch', '--deepen', String(deepenBy), '--no-tags']);
-    }
-
-    const nextCount = await git
-      .raw(['rev-list', '--count', 'HEAD'])
-      .then((value) => Number(String(value).trim()) || 0)
-      .catch(() => localCount);
-
-    if (nextCount >= limit) deepenAttempts.delete(repoPath);
-    return { deepened: nextCount > localCount, shallow: nextCount < limit, count: nextCount };
+    startDeepen(repoPath, limit, localCount);
+    return { deepened: false, shallow: true, count: localCount, deepening: true };
   } catch {
-    return { deepened: false, shallow: true, count: 0 };
+    return { deepened: false, shallow: true, count: 0, deepening: false };
   }
 }
 
 async function getCommitHistory(repoPath, limit = 150) {
   const safeLimit = Math.max(1, Math.min(150, Number(limit) || 150));
-  const depth = await ensureCommitDepth(repoPath, safeLimit);
-  const git = simpleGit(repoPath);
-  const output = await git.raw([
-    'log',
-    `--max-count=${safeLimit}`,
-    '--date=iso-strict',
-    '--name-only',
-    '--pretty=format:%x1e%H%x1f%P%x1f%an%x1f%ae%x1f%aI%x1f%s',
-  ]);
+
+  const cacheKey = commitHistoryKey(repoPath, safeLimit);
+  const cached = commitHistoryCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < COMMIT_HISTORY_TTL_MS) return cached.payload;
+
+  // One wall-clock budget for the whole lookup: depth probe + `git log` must
+  // not stack into a double timeout when the filesystem is stalled.
+  const startedAt = Date.now();
+  const depth = await ensureCommitDepth(repoPath, safeLimit, GIT_OP_TIMEOUT_MS);
+  const remainingMs = Math.max(2_000, GIT_OP_TIMEOUT_MS - (Date.now() - startedAt));
+  const git = simpleGit(repoPath, { timeout: { block: remainingMs } });
+  let output;
+  try {
+    output = await git.raw([
+      'log',
+      `--max-count=${safeLimit}`,
+      '--date=iso-strict',
+      '--name-only',
+      '--pretty=format:%x1e%H%x1f%P%x1f%an%x1f%ae%x1f%aI%x1f%s',
+    ]);
+  } catch (error) {
+    const message = String(error?.message || error);
+    if (/timeout|timed out|block-timer/i.test(message)) {
+      throw new Error(
+        'Reading git history timed out — the repository files may still be downloading from iCloud Drive. '
+        + 'Open the project folder in Finder to force a download, then retry.',
+      );
+    }
+    throw error;
+  }
 
   const commits = output
     .split('\x1e')
@@ -892,7 +1053,7 @@ async function getCommitHistory(repoPath, limit = 150) {
   const authors = Array.from(new Set(commits.map((commit) => commit.author))).sort();
   const files = Array.from(new Set(commits.flatMap((commit) => commit.changedFiles))).sort();
 
-  return {
+  const payload = {
     limit: safeLimit,
     commits,
     authors,
@@ -900,8 +1061,19 @@ async function getCommitHistory(repoPath, limit = 150) {
     shallow: Boolean(depth?.shallow),
     availableCommits: depth?.count || commits.length,
     deepened: Boolean(depth?.deepened),
+    // True while a background deepen is still running — the client should
+    // refresh once it finishes rather than showing a one-commit graph.
+    deepening: Boolean(depth?.deepening),
     generatedAt: new Date().toISOString(),
   };
+
+  // Never cache a half-fetched history: the deepen invalidates on completion,
+  // but a shallow answer would otherwise be served for the whole TTL.
+  if (!payload.deepening) {
+    commitHistoryCache.set(cacheKey, { at: Date.now(), payload });
+  }
+
+  return payload;
 }
 
 async function readRepositoryReadme(repoPath) {
@@ -1071,86 +1243,47 @@ async function getRunFlow(repoPath) {
 }
 
 /**
- * Read source files from a local clone in the shape the architecture detector
- * expects. Used to recompute architecture without re-cloning the repository.
- */
-async function readSourceFiles(rootPath) {
-  const files = [];
-
-  const walk = async (dir, relative) => {
-    if (files.length >= MAX_SCANNED_FILES) return;
-    let entries;
-    try {
-      entries = await fs.readdir(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-
-    for (const entry of entries) {
-      if (files.length >= MAX_SCANNED_FILES) return;
-      if (IGNORED_DIRECTORY_NAMES.has(entry.name) || IGNORED_FILE_NAMES.has(entry.name)) continue;
-
-      const nextRelative = normalizePathSegments(path.join(relative, entry.name));
-      const absolute = path.join(dir, entry.name);
-
-      if (entry.isDirectory()) {
-        await walk(absolute, nextRelative);
-        continue;
-      }
-      if (!isLikelyTextFile(nextRelative)) continue;
-
-      let stats;
-      try {
-        stats = await fs.stat(absolute);
-      } catch {
-        continue;
-      }
-      if (stats.size > MAX_TEXT_FILE_BYTES) continue;
-
-      let content = '';
-      try {
-        content = await fs.readFile(absolute, 'utf8');
-      } catch {
-        continue;
-      }
-
-      files.push({
-        path: nextRelative,
-        content,
-        size: stats.size,
-        language: languageFromPath(nextRelative),
-      });
-    }
-  };
-
-  await walk(rootPath, '');
-  return files;
-}
-
-/**
- * Recompute architecture and code intelligence for an already-analyzed
- * repository.
+ * Recompute everything derived from the working tree — architecture, code
+ * intelligence, graph, file list, structure, summary and search index — for an
+ * already-analyzed repository, without re-cloning it.
  *
- * Both are computed once, at analysis time, so a saved project keeps whatever
- * the detectors produced back then. When they improve, older projects would keep
- * reporting stale results. Re-reading the local clone lets the server refresh
- * them in place — no re-clone, no full re-analysis.
+ * These are all computed once, at analysis time, so a saved project keeps
+ * whatever the detectors produced back then. When the detectors improve (or
+ * the scan window changes), older projects would keep reporting stale
+ * results. Re-reading the local clone lets the server refresh them in place.
+ *
+ * Returns both the full architecture-intelligence payload (`architecture`,
+ * with flows and node annotations) and the complete derived analysis
+ * (`analysis`, the same shape `analyzeRepository` produces minus git metadata)
+ * so callers can replace the stored payload in one consistent pass.
  */
 async function refreshArchitecture(repoPath, analysis) {
   if (!repoPath || !analysis) return null;
-  const files = await readSourceFiles(repoPath);
-  if (!files.length) return null;
+  const repoName = analysis.repoName || path.basename(repoPath);
 
-  const readme = await readRepositoryReadme(repoPath);
+  const scanResult = await scanRepository(repoPath, repoName, () => {});
+  if (!scanResult.files.length) return null;
+
+  const diskPaths = await listRepositoryPaths(repoPath);
+  const architectureIntelligence = buildArchitectureIntelligence(scanResult.files, repoName, { diskPaths });
+  const fresh = buildGraph({
+    ...scanResult,
+    repoName,
+    architecture: architectureIntelligence,
+  });
+
+  const readme = scanResult.rootReadme || (await readRepositoryReadme(repoPath)) || '';
   const runFlow = extractRunFlowFromReadme(readme);
 
   return {
-    architecture: buildArchitectureIntelligence(files, analysis.repoName),
-    codeIntelligence: buildCodeIntelligence(files).summary,
+    architecture: architectureIntelligence,
+    analysis: fresh,
+    codeIntelligence: fresh.codeIntelligence,
     runFlow: runFlow
       ? { ...runFlow, found: true }
       : { steps: [], stepTitles: [], prompt: '', found: false },
-    description: extractProjectDescription(readme, analysis.repoName, analysis.summary?.narrative || ''),
+    description: fresh.summary.description,
+    searchIndex: buildSearchIndex(scanResult.files, fresh),
   };
 }
 

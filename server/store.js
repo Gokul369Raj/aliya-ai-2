@@ -199,11 +199,36 @@ function listRepos() {
     }));
 }
 
+/**
+ * Opening a recent project calls `touchRepo`, which used to rewrite the whole
+ * projects file synchronously — that file is 3 MB today, and `JSON.stringify`
+ * plus `writeFileSync` blocks the event loop for every other request.
+ * `viewedAt` is cosmetic, so coalesce those writes instead of doing one per
+ * open. Anything that actually matters (a new analysis, a delete) still
+ * persists immediately through `saveRepo`/`deleteRepo`.
+ */
+let touchPersistTimer = null;
+const TOUCH_PERSIST_DELAY_MS = 1500;
+
+function scheduleTouchPersist() {
+  if (touchPersistTimer) return;
+  touchPersistTimer = setTimeout(() => {
+    touchPersistTimer = null;
+    try {
+      persistRepos();
+    } catch (error) {
+      console.warn('Unable to persist projects:', error.message);
+    }
+  }, TOUCH_PERSIST_DELAY_MS);
+  // Never keep the process alive just to flush a viewedAt stamp.
+  if (typeof touchPersistTimer.unref === 'function') touchPersistTimer.unref();
+}
+
 function touchRepo(repoId) {
   const record = repos.get(repoId);
   if (!record) return null;
   record.viewedAt = new Date().toISOString();
-  persistRepos();
+  scheduleTouchPersist();
   return record;
 }
 

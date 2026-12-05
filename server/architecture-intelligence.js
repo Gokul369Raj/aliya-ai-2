@@ -77,6 +77,34 @@ function isNonCodeAssetSpecifier(specifier = '') {
   return NON_CODE_IMPORT_EXTENSIONS.has(path.posix.extname(clean).toLowerCase());
 }
 
+// `require(\`./mod${i}.js\`)` builds the path at runtime, and `...` is prose
+// rather than a path — neither can be resolved statically, so neither is
+// evidence of a broken import.
+function isDynamicSpecifier(specifier = '') {
+  const value = String(specifier);
+  return value.includes('${') || /^\.+$/.test(value);
+}
+
+// Test suites are executed by the runner: they require modules that are
+// generated at runtime (symlink/temp fixtures) or deliberately missing
+// (error-path assertions), so an unresolved import inside a test tree is not
+// a repository defect.
+function isTestLikePath(filePath = '') {
+  return /(^|\/)(test|tests|__tests__|spec|specs|e2e)\//.test(filePath)
+    || /(^|\/)(test|spec)[-_.]/.test(filePath)
+    || /\.(test|spec)\.[cm]?[jt]sx?$/.test(filePath);
+}
+
+// Benchmarks, fixtures, examples and vendored trees are executed by harnesses
+// or consumed by tooling rather than imported by the application — "no inbound
+// references" there is the design, not dead code.
+const HARNESS_PATH_PATTERN =
+  /(^|\/)(benchmark|benchmarks|bench|fixtures?|samples?|examples?|deps|vendor|third_party|thirdparty|external)\//i;
+
+function isHarnessPath(filePath = '') {
+  return HARNESS_PATH_PATTERN.test(filePath);
+}
+
 function isGeneratedFile(filePath = '') {
   return GENERATED_FILE_PATTERN.test(filePath);
 }
@@ -118,6 +146,18 @@ function stripCommentsAndStrings(content = '') {
     .replace(/`(?:\\[\s\S]|[^`\\])*`/g, '``')
     .replace(/'(?:\\.|[^'\\\n])*'/g, "''")
     .replace(/"(?:\\.|[^"\\\n])*"/g, '""');
+}
+
+/**
+ * Remove comments but keep string literals — import extraction needs the
+ * strings (a `require('x')` lives in one) and must not see prose: a JSDoc
+ * example such as `import './file.js'` inside a comment is documentation,
+ * not a dependency, and used to be reported as a broken import.
+ */
+function stripComments(content = '') {
+  return String(content)
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/(^|[^:'"`\\])\/\/[^\n]*/g, '$1 ');
 }
 
 // ─── Path helpers (segment-based, never substring-based) ─────────────
@@ -340,6 +380,20 @@ const SPECIFIER_EXTENSION_SWAPS = {
   '.cts': ['.cjs'],
 };
 
+// Where a bare specifier may be rooted inside the repository when it is not
+// an external package. Tried in order; only paths that actually exist match.
+const SOURCE_ROOT_PREFIXES = [
+  '',
+  'lib/',
+  'src/',
+  'app/',
+  'server/',
+  'packages/',
+  'internal/',
+  'core/',
+  'modules/',
+];
+
 function moduleCandidates(joined) {
   const ext = path.posix.extname(joined).toLowerCase();
   const base = ext ? joined.slice(0, -ext.length) : joined;
@@ -354,6 +408,11 @@ function moduleCandidates(joined) {
   for (const candidate of IMPORTABLE_EXTENSIONS) {
     candidates.push(`${joined}${candidate}`);
     candidates.push(path.posix.join(joined, `index${candidate}`));
+  }
+  // Type-only imports resolve to declaration files (`require('./types')` →
+  // `types.d.ts`), which no IMPORTABLE_EXTENSIONS entry covers.
+  for (const declaration of ['.d.ts', '.d.mts', '.d.cts']) {
+    candidates.push(`${joined}${declaration}`);
   }
   return [...new Set(candidates)];
 }
@@ -370,6 +429,17 @@ function resolveModuleTarget(fromRelativePath, specifier, fileIndex) {
   if (specifier.startsWith('/')) {
     const joined = path.posix.normalize(specifier.slice(1));
     return moduleCandidates(joined).find((candidate) => fileIndex.has(candidate)) || null;
+  }
+
+  // Bare specifiers are packages by default, but a source tree can also be
+  // addressed from a source root — `require('internal/fs/utils')` in a
+  // project whose source lives under `lib/`. When the name maps to a real
+  // path inside the repository, treat it as a local module instead of an
+  // external package; this is what gives runtime-loaded modules (node's
+  // `internal/*`, a framework's `app/*`) inbound edges at all.
+  for (const prefix of SOURCE_ROOT_PREFIXES) {
+    const target = moduleCandidates(`${prefix}${specifier}`).find((candidate) => fileIndex.has(candidate));
+    if (target) return target;
   }
 
   return null;
@@ -454,6 +524,21 @@ function extractImportBindings(content) {
     pushImport(specifier, 'require', bindings);
   }
 
+  // The pattern above only matches single-line bindings, so a multi-line
+  // destructure (`const {\n  connect,\n  …\n} = require('internal/http2/core')`)
+  // produced no import at all — the target then looked like it had no inbound
+  // flow ("unreachable data layer"). Pick up any require whose specifier was
+  // not already captured; bindings stay empty because the shape is unknown.
+  {
+    const plainRequireRegex = /require\(\s*['"]([^'"]+)['"]\s*\)/g;
+    const seen = new Set(imports.map((entry) => entry.specifier));
+    while ((match = plainRequireRegex.exec(content)) !== null) {
+      if (seen.has(match[1])) continue;
+      seen.add(match[1]);
+      pushImport(match[1], 'require', []);
+    }
+  }
+
   while ((match = dynamicImportRegex.exec(content)) !== null) {
     pushImport(match[1], 'dynamic', []);
   }
@@ -498,6 +583,11 @@ function extractExportedSymbols(content) {
     /export\s+(?:const|let|var|class)\s+([A-Za-z_$][\w$]*)\b/g,
     /export\s*\{([^}]+)\}/g,
     /module\.exports\s*=\s*\{([^}]+)\}/g,
+    // CommonJS also exports by assigning a binding (`module.exports = fs`)
+    // or by property (`exports.encode = …`). Without these a CommonJS module
+    // looked export-less and was reported as dead code.
+    /module\.exports\s*=\s*([A-Za-z_$][\w$]*)/g,
+    /(?:^|[^\w.$])exports\.([A-Za-z_$][\w$]*)\s*=/g,
   ];
 
   for (const pattern of patterns) {
@@ -938,34 +1028,83 @@ function createEdgeAccumulator() {
   };
 }
 
+/**
+ * Strongly connected components (Tarjan, iterative — the graph can be deep
+ * enough to blow the call stack).
+ *
+ * The previous walk recorded every DFS trail that revisited a node, so one
+ * tightly-knit group produced hundreds of overlapping "cycles" (node's `lib/`
+ * emitted 710 trails for ~15 real groups). A component is the honest unit:
+ * every module inside it can reach every other, and each module belongs to
+ * exactly one component — so the risk list stays proportional to the codebase.
+ *
+ * Returns one array of node ids per non-trivial component (size > 1).
+ */
 function detectCircularDependencies(metadataList) {
-  const graph = new Map(metadataList.map((meta) => [meta.id, meta.resolvedImports.map((item) => fileId(item.target))]));
-  const visited = new Set();
-  const stack = new Set();
-  const cycles = [];
+  const adjacency = new Map(metadataList.map((meta) => [
+    meta.id,
+    [...new Set(meta.resolvedImports.map((item) => fileId(item.target)))],
+  ]));
 
-  function visit(nodeId, trail) {
-    if (stack.has(nodeId)) {
-      const cycleStart = trail.indexOf(nodeId);
-      if (cycleStart >= 0) cycles.push(trail.slice(cycleStart));
-      return;
-    }
-    if (visited.has(nodeId)) return;
+  const index = new Map();
+  const low = new Map();
+  const onStack = new Set();
+  const stack = [];
+  const components = [];
+  let counter = 0;
 
-    visited.add(nodeId);
-    stack.add(nodeId);
-    const nextNodes = graph.get(nodeId) || [];
-    for (const nextNode of nextNodes) {
-      visit(nextNode, [...trail, nextNode]);
+  for (const rootId of adjacency.keys()) {
+    if (index.has(rootId)) continue;
+
+    // Iterative DFS frames: [nodeId, nextChildIndex]
+    const frames = [[rootId, 0]];
+    index.set(rootId, counter);
+    low.set(rootId, counter);
+    counter += 1;
+    stack.push(rootId);
+    onStack.add(rootId);
+
+    while (frames.length) {
+      const frame = frames[frames.length - 1];
+      const [nodeId] = frame;
+      const neighbors = adjacency.get(nodeId) || [];
+
+      if (frame[1] < neighbors.length) {
+        const next = neighbors[frame[1]];
+        frame[1] += 1;
+        if (!index.has(next)) {
+          index.set(next, counter);
+          low.set(next, counter);
+          counter += 1;
+          stack.push(next);
+          onStack.add(next);
+          frames.push([next, 0]);
+        } else if (onStack.has(next)) {
+          low.set(nodeId, Math.min(low.get(nodeId), index.get(next)));
+        }
+        continue;
+      }
+
+      frames.pop();
+      const parent = frames[frames.length - 1];
+      if (parent) {
+        low.set(parent[0], Math.min(low.get(parent[0]), low.get(nodeId)));
+      }
+
+      if (low.get(nodeId) === index.get(nodeId)) {
+        const component = [];
+        let member;
+        do {
+          member = stack.pop();
+          onStack.delete(member);
+          component.push(member);
+        } while (member !== nodeId);
+        if (component.length > 1) components.push(component);
+      }
     }
-    stack.delete(nodeId);
   }
 
-  for (const nodeId of graph.keys()) {
-    visit(nodeId, [nodeId]);
-  }
-
-  return cycles;
+  return components;
 }
 
 function scoreFlowNode(meta) {
@@ -1228,8 +1367,16 @@ function buildFlow(flowDefinition, metadataList, metadataById, allEdges, risks, 
   };
 }
 
-function buildArchitectureIntelligence(files, repoName) {
+function buildArchitectureIntelligence(files, repoName, options = {}) {
   const fileIndex = new Set(files.map((file) => normalizePath(file.path)));
+  // A target that exists on disk but fell outside the scan budget is not a
+  // broken import — it is simply not in this scan. Resolve against the
+  // uncapped path index when the caller provides one, then only report
+  // specifiers that resolve nowhere at all.
+  const diskPaths = options.diskPaths instanceof Set ? options.diskPaths : null;
+  const resolveIndex = diskPaths && diskPaths.size
+    ? new Set([...fileIndex, ...diskPaths])
+    : fileIndex;
   const metadataList = files
     .filter((file) => typeof file.content === 'string')
     .map((file) => {
@@ -1241,16 +1388,26 @@ function buildArchitectureIntelligence(files, repoName) {
       // "route without handler chain" and "unresolved module" risks.
       const isSource = CAPABILITY_SCAN_EXTENSIONS.has(ext);
 
-      const imports = isSource ? extractImportBindings(file.content || '') : [];
+      const imports = isSource ? extractImportBindings(stripComments(file.content || '')) : [];
       const resolvedImports = [];
       const unresolvedImports = [];
 
       for (const imported of imports) {
-        const target = resolveModuleTarget(normalizedPath, imported.specifier, fileIndex);
+        // `?query` / `#hash` suffixes are cache busters (Vite, ESM tests) —
+        // they are not part of the file path.
+        const cleanSpecifier = imported.specifier.split(/[?#]/)[0];
+        const target = resolveModuleTarget(normalizedPath, cleanSpecifier, resolveIndex);
         if (target) {
-          resolvedImports.push({ ...imported, target });
-        } else if ((imported.specifier.startsWith('.') || imported.specifier.startsWith('/'))
-          && !isNonCodeAssetSpecifier(imported.specifier)) {
+          if (fileIndex.has(target)) {
+            resolvedImports.push({ ...imported, target });
+          }
+          // Exists on disk but outside the scan window: no edge (the node is
+          // not in this graph) and no risk (the import is not broken).
+        } else if ((cleanSpecifier.startsWith('.') || cleanSpecifier.startsWith('/'))
+          && !isNonCodeAssetSpecifier(cleanSpecifier)
+          && !isDynamicSpecifier(cleanSpecifier)
+          && !isTestLikePath(normalizedPath)
+          && !isHarnessPath(normalizedPath)) {
           unresolvedImports.push(imported.specifier);
         }
       }
@@ -1442,7 +1599,15 @@ function buildArchitectureIntelligence(files, repoName) {
       const matchedRoute = routeCandidates.find((routeDef) => matchRoutePath(apiCall.path, routeDef.path));
       if (matchedRoute) {
         edgeAccumulator.add(meta.id, matchedRoute.fileId, 'api-call', { method: apiCall.method, path: apiCall.path });
-      } else if (apiCall.path && apiCall.path.startsWith('/')) {
+      } else if (
+        // Only real HTTP client calls are expected to match a backend route.
+        // Websocket `socket.on('error')` events and GraphQL operations are not
+        // routes — reporting them as "No backend route matched" flooded the
+        // risk list on any repository with event-driven code.
+        (apiCall.type === 'axios' || apiCall.type === 'fetch')
+        && apiCall.path
+        && apiCall.path.startsWith('/')
+      ) {
         addRisk(risks, riskKeys, {
           kind: 'unmatched-api-call',
           severity: 'high',
@@ -1476,7 +1641,12 @@ function buildArchitectureIntelligence(files, repoName) {
       }
     }
 
-    if (meta.roles.includes('auth') && !edgeAccumulator.edges.some((edge) => edge.source === meta.id || edge.target === meta.id)) {
+    // Test and harness files are isolated by design (they are run, not
+    // wired into a request pipeline), so only application code counts here.
+    if (meta.roles.includes('auth')
+      && !isTestLikePath(meta.path)
+      && !isHarnessPath(meta.path)
+      && !edgeAccumulator.edges.some((edge) => edge.source === meta.id || edge.target === meta.id)) {
       addRisk(risks, riskKeys, {
         kind: 'isolated-auth',
         severity: 'medium',
@@ -1493,7 +1663,7 @@ function buildArchitectureIntelligence(files, repoName) {
         kind: 'circular-dependency',
         severity: 'high',
         fileId: nodeId,
-        message: `Circular dependency detected in ${cycle.length}-node chain.`,
+        message: `Circular dependency: ${cycle.length}-module group (every module can reach every other).`,
       });
     }
   }
@@ -1509,15 +1679,21 @@ function buildArchitectureIntelligence(files, repoName) {
     const isCodeFile = CODE_EXTENSIONS.has(meta.ext);
     // Test suites, CLI scripts and shebang files are executed directly rather
     // than imported, so "no inbound references" is expected — not dead code.
-    const isTestFile = /(^|\/)(test|tests|__tests__|spec|specs|e2e)\//.test(meta.path)
-      || /(^|\/)(test|spec)[-_.]/.test(meta.path)
-      || /\.(test|spec)\.[cm]?[jt]sx?$/.test(meta.path);
-    const isExecutableEntry = /(^|\/)(bin|scripts|cmd|tools)\//.test(meta.path)
+    const isTestFile = isTestLikePath(meta.path);
+    const isExecutableEntry = /(^|\/)(bin|scripts|cmd|tools|bootstrap|main)\//.test(meta.path)
       || (meta.content || '').startsWith('#!');
+    // Type declarations are consumed by the compiler, never at runtime.
+    const isTypeDeclaration = /\.d\.[cm]?ts$/.test(meta.path);
+    // Root-level code files are the repository's own entry scripts and
+    // build configurators (`configure.py`, `manage.py`) — nothing imports
+    // them because they are meant to be run.
+    const isRootLevelScript = !meta.path.includes('/');
     const entryLike = meta.roles.includes('startup')
       || meta.roles.includes('config')
       || isTestFile
       || isExecutableEntry
+      || isHarnessPath(meta.path)
+      || isRootLevelScript
       || /(^|\/)(index|main|app|server|page|layout)\./.test(meta.path);
     const inboundCount = inbound.get(meta.id) || 0;
     const outboundCount = outbound.get(meta.id) || 0;
@@ -1527,9 +1703,21 @@ function buildArchitectureIntelligence(files, repoName) {
     // `label`, not `name` — reading `.name` made this check a silent no-op.
     const isScriptRef = metadataList.some(m => m.ext === '.html' && (m.content || '').includes(meta.label));
     const hasExports = meta.exportedSymbols && meta.exportedSymbols.length > 0;
+    // CommonJS also exposes its surface through the `exports` object in ways
+    // the export extractor cannot name (`ObjectFreeze(exports)`), but the file
+    // is still a library surface — not dead code.
+    const hasCommonJsExports = /(?:^|[^\w.$])module\.exports\b|(?:^|[^\w.$])exports\b/.test(meta.code || '');
     const orphan = inboundCount === 0 && !entryLike && (meta.roles.includes('component') || meta.roles.includes('service') || meta.roles.includes('repository'));
 
-    if (isCodeFile && !entryLike && !isStandalone && !hasExports && !isScriptRef && (isolated || orphan)) {
+    if (isCodeFile && !entryLike && !isStandalone && !isTypeDeclaration && !hasExports && !hasCommonJsExports && !isScriptRef && (isolated || orphan)
+      // Last check, and expensive, so it runs only when everything else says
+      // "dead": the file is referenced by path somewhere else in the repo — a
+      // build script, a native source that loads it into the runtime
+      // (`src/…` embedding `internal/per_context/primordials`), a lint config,
+      // or a documenting comment. No import edge exists, but it is not unused.
+      && !metadataList.some((other) => other.id !== meta.id
+        && typeof other.content === 'string'
+        && other.content.includes(meta.path))) {
       addRisk(risks, riskKeys, {
         kind: 'dead-code',
         severity: isolated ? 'high' : 'medium',
@@ -1792,6 +1980,9 @@ function buildArchitectureIntelligence(files, repoName) {
 
 module.exports = {
   buildArchitectureIntelligence,
+  // Shared with repo-analyzer so graph dependency edges and risk detection
+  // resolve specifiers exactly the same way.
+  resolveModuleTarget,
   // Exported for tests: route extraction is easier to check directly than
   // through a full flow, which needs enough files to seed one.
   extractRouteDefinitions,

@@ -273,8 +273,9 @@ export function CommitGraphPanel({ history, repoUrl = '' }) {
             <div className="commit-notice">
               <Info size={13} />
               <span>
-                Showing {commits.length} commit{commits.length === 1 ? '' : 's'} from a shallow clone.
-                Deeper history is fetched on demand when the network is available.
+                {history?.deepening
+                  ? `Showing ${commits.length} commit${commits.length === 1 ? '' : 's'} so far — fetching the full history in the background…`
+                  : `Showing ${commits.length} commit${commits.length === 1 ? '' : 's'} from a shallow clone. Deeper history is fetched on demand when the network is available.`}
               </span>
             </div>
           )}

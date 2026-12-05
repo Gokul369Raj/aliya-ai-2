@@ -1,7 +1,10 @@
-const { spawn, spawnSync } = require('child_process');
+const { spawn, spawnSync, execFile } = require('child_process');
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
+const { promisify } = require('util');
+
+const execFileAsync = promisify(execFile);
 
 const rootDir = path.resolve(__dirname, '..');
 const clientDir = path.join(rootDir, 'client');
@@ -73,6 +76,16 @@ async function openBrowser(url, source) {
 }
 
 function ensureDependencies() {
+  // Fast path: when all three install markers exist there is nothing to do.
+  // Spawning a Node process just to run three `accessSync` calls cost 1–2s on
+  // every single start (and much more on a cold/iCloud-stalled disk).
+  const markers = [
+    path.join(rootDir, 'node_modules', 'express', 'package.json'),
+    path.join(clientDir, 'node_modules', 'vite', 'package.json'),
+    path.join(rootDir, 'scripts', 'server-runtime', 'node_modules', 'express', 'package.json'),
+  ];
+  if (markers.every((marker) => fs.existsSync(marker))) return;
+
   log('Dependencies check ho rahi hain...');
   const result = spawnSync(process.execPath, [path.join(__dirname, 'ensure-deps.js')], {
     cwd: rootDir,
@@ -95,29 +108,52 @@ function ensureDependencies() {
  * `lsof` sirf macOS/Linux par hota hai, isliye Windows par `netstat` se padhte
  * hain. Pehle sirf lsof chalta tha, jisse Windows par port busy hone par bhi
  * pata nahi chalta tha aur dev server bind hi nahi kar paata.
+ *
+ * Async: `spawnSync` har check par process ko block karta tha, aur backend +
+ * frontend port dono ek-ke-baad-ek clear hote the. Ab dono parallel me.
  */
-function listeningPids(port) {
+async function listeningPids(port) {
   return isWindows ? windowsListeningPids(port) : unixListeningPids(port);
 }
 
-function unixListeningPids(port) {
-  const result = spawnSync('lsof', [`-tiTCP:${port}`, '-sTCP:LISTEN'], { encoding: 'utf8' });
-  if (result.error || result.status !== 0) return [];
-  return (result.stdout || '')
-    .trim()
+function pidsFromOutput(stdout) {
+  const text = String(stdout || '').trim();
+  // Empty output must map to NO pids: `Number('')` is 0, and `process.kill(0)`
+  // signals the caller's whole process group — it took down the dev launcher
+  // itself the first time this ran with an empty lsof result.
+  if (!text) return [];
+  return text
     .split('\n')
     .map((line) => Number(line.trim()))
-    .filter((pid) => Number.isFinite(pid) && pid !== process.pid);
+    .filter((pid) => Number.isFinite(pid) && pid > 0 && pid !== process.pid);
 }
 
-function windowsListeningPids(port) {
+async function unixListeningPids(port) {
+  try {
+    const { stdout } = await execFileAsync('lsof', [`-tiTCP:${port}`, '-sTCP:LISTEN'], {
+      windowsHide: true,
+    });
+    return pidsFromOutput(stdout);
+  } catch (error) {
+    // lsof exit 1 deta hai jab kuch listen nahi kar raha — output phir bhi
+    // error object par aata hai.
+    return pidsFromOutput(error?.stdout);
+  }
+}
+
+async function windowsListeningPids(port) {
   // netstat -ano -p tcp →
   //   TCP    0.0.0.0:3001    0.0.0.0:0    LISTENING    12345
-  const result = spawnSync('netstat', ['-ano', '-p', 'tcp'], { encoding: 'utf8' });
-  if (result.error || result.status !== 0) return [];
+  let stdout = '';
+  try {
+    ({ stdout } = await execFileAsync('netstat', ['-ano', '-p', 'tcp'], { windowsHide: true }));
+  } catch (error) {
+    stdout = error?.stdout || '';
+    if (!stdout) return [];
+  }
 
   const pids = new Set();
-  for (const line of (result.stdout || '').split(/\r?\n/)) {
+  for (const line of String(stdout).split(/\r?\n/)) {
     if (!/LISTENING/i.test(line)) continue;
     const parts = line.trim().split(/\s+/);
     const localAddress = parts[1] || '';
@@ -129,11 +165,12 @@ function windowsListeningPids(port) {
 }
 
 async function freePort(port, label) {
-  let pids = listeningPids(port);
+  let pids = await listeningPids(port);
   if (pids.length === 0) return;
 
   log(`${label} port ${port} busy hai (PID ${pids.join(', ')}) — purani process band kar raha hoon...`);
   for (const pid of pids) {
+    if (!(pid > 0) || pid === process.pid) continue;
     try {
       process.kill(pid, 'SIGTERM');
     } catch {
@@ -144,11 +181,12 @@ async function freePort(port, label) {
   const deadline = Date.now() + 8000;
   while (Date.now() < deadline) {
     await sleep(300);
-    pids = listeningPids(port);
+    pids = await listeningPids(port);
     if (pids.length === 0) return;
   }
 
   for (const pid of pids) {
+    if (!(pid > 0) || pid === process.pid) continue;
     try {
       process.kill(pid, 'SIGKILL');
     } catch {
@@ -157,7 +195,7 @@ async function freePort(port, label) {
   }
   await sleep(1000);
 
-  pids = listeningPids(port);
+  pids = await listeningPids(port);
   if (pids.length > 0) {
     console.error(`Port ${port} abhi bhi busy hai (PID ${pids.join(', ')}).`);
     console.error('Us process ko band karke dobara chalao:');
@@ -324,8 +362,11 @@ function handleExit(name, code, signal) {
 
 async function main() {
   ensureDependencies();
-  await freePort(backendPort, 'Backend');
-  await freePort(frontendPort, 'Frontend');
+  // Dono port ek saath — sequential lsof/netstat checks startup time badha rahe the.
+  await Promise.all([
+    freePort(backendPort, 'Backend'),
+    freePort(frontendPort, 'Frontend'),
+  ]);
 
   if (!fs.existsSync(path.join(rootModules, 'express', 'package.json'))) {
     console.error('Server dependencies are missing. Run `npm install` in the project root.');

@@ -9,6 +9,46 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // Pre-module safety net: if the bundle fails to download, parse or run,
+      // React never mounts and the page stays blank. Show something actionable
+      // instead of a white screen. Removed as soon as the app renders.
+      (function () {
+        var root = document.getElementById('root')
+        var settled = false
+        function showFallback(reason) {
+          if (settled) return
+          settled = true
+          root.innerHTML =
+            '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#f3eee7;color:#140206;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">' +
+            '<div style="width:min(560px,100%);background:#fff;border:2px solid #111;box-shadow:6px 6px 0 #111;padding:26px">' +
+            '<div style="font-size:11;letter-spacing:.14em;font-weight:700;margin-bottom:10px">APP DID NOT LOAD</div>' +
+            '<p style="font-size:13;line-height:1.6;margin:0 0 14px">Bundle load nahi hua — network ya build issue ho sakta hai.</p>' +
+            '<pre style="margin:0 0 16px;padding:10px 12px;background:#f6f3ec;border:1.5px solid #111;font-size:12;white-space:pre-wrap;word-break:break-word">' +
+            String(reason || 'timeout').slice(0, 300) +
+            '</pre>' +
+            '<button onclick="location.reload()" style="padding:9px 16px;background:#0cb51a;color:#04220a;border:2px solid #111;box-shadow:3px 3px 0 #111;font-weight:700;font-size:13;cursor:pointer">Reload</button>' +
+            '</div></div>'
+        }
+        var timer = setTimeout(function () {
+          if (!root.firstChild) showFallback('Bundle took too long to mount (6s).')
+        }, 6000)
+        window.addEventListener('error', function (event) {
+          if (event.target && event.target !== window && (event.target.src || event.target.href)) {
+            clearTimeout(timer)
+            showFallback('Failed to load: ' + (event.target.src || event.target.href))
+          }
+        }, true)
+        if (window.MutationObserver) {
+          new MutationObserver(function () {
+            if (root.firstChild) {
+              clearTimeout(timer)
+              settled = true
+            }
+          }).observe(root, { childList: true })
+        }
+      })()
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

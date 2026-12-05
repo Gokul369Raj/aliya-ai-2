@@ -766,19 +766,32 @@ function App() {
     return () => { cancelled = true }
   }, [analysis?.repoId, graphScope, commitHistory])
 
-  const loadCommitHistory = useCallback((repoId) => {
+  const loadCommitHistory = useCallback((repoId, { silent = false } = {}) => {
     if (!repoId) return
 
-    setCommitHistoryState({ loading: true, error: '' })
+    // Silent refreshes keep whatever is already on screen: used to pick up a
+    // background deepen without flashing the loading state over the graph.
+    if (!silent) setCommitHistoryState({ loading: true, error: '' })
     fetchCommitHistory(repoId, 150)
       .then((payload) => {
         setCommitHistory(payload)
         setCommitHistoryState({ loading: false, error: '' })
       })
       .catch((e) => {
-        setCommitHistoryState({ loading: false, error: e.message })
+        setCommitHistoryState((current) => (
+          current.loading ? { loading: false, error: e.message } : current
+        ))
       })
   }, [])
+
+  // Clones start at depth 1, so the first answer can be a single commit while
+  // the server deepens the clone in the background (`deepening: true`). Poll
+  // quietly until it finishes so the graph fills in without another click.
+  useEffect(() => {
+    if (!analysis?.repoId || !commitHistory?.deepening) return
+    const timer = setTimeout(() => loadCommitHistory(analysis.repoId, { silent: true }), 3000)
+    return () => clearTimeout(timer)
+  }, [analysis?.repoId, commitHistory?.deepening, commitHistory?.generatedAt, loadCommitHistory])
 
   const revokeReportUrl = useCallback(() => {
     if (reportUrlRef.current) {
@@ -1716,7 +1729,12 @@ function App() {
                   commitHistoryState.loading ? (
                     <div className="empty-state"><LoaderCircle className="spin" size={28} /><p>Loading commit history...</p></div>
                   ) : commitHistoryState.error ? (
-                    <div className="empty-state error"><p>{commitHistoryState.error}</p></div>
+                    <div className="empty-state error">
+                      <p>{commitHistoryState.error}</p>
+                      <button type="button" className="action-btn" onClick={() => loadCommitHistory(analysis.repoId)}>
+                        Retry
+                      </button>
+                    </div>
                   ) : (
                     <CommitGraphPanel history={commitHistory} repoUrl={analysis.repoUrl} />
                   )

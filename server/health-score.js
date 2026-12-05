@@ -24,6 +24,28 @@ function fileBaseName(file) {
 }
 
 /**
+ * Vendored code, harnesses and generated bundles are not this project's own
+ * source. Size and hygiene signals from those trees say nothing about how
+ * maintainable the repository is — a vendored `deps/` tree made every large-
+ * file check fire on projects that ship no large files of their own.
+ */
+const VENDORED_OR_HARNESS_PATTERN =
+  /(^|\/)(deps|vendor|third_party|thirdparty|external|generated|fixtures?|samples?|benchmark|benchmarks|examples?)\//i;
+
+function isVendoredOrHarnessPath(filePath = '') {
+  return VENDORED_OR_HARNESS_PATTERN.test(filePath) || /\.min\.[cm]?js$/i.test(filePath);
+}
+
+/**
+ * Test data rather than a committed secret: `.env` files under test,
+ * fixture or benchmark trees exist to be read by the suite.
+ */
+function isTestFixturePath(filePath = '') {
+  return isVendoredOrHarnessPath(filePath)
+    || /(^|\/)(tests?|specs?|__tests__|testdata|test-data)\//i.test(filePath);
+}
+
+/**
  * The score ledger.
  *
  * Every point that moves a category score is recorded with the exact delta the
@@ -115,7 +137,6 @@ function analyzeArchitecture(analysis, architecture, codeIntel) {
   const ledger = createLedger(50);
   const files = analysis.files || [];
   const risks = architecture.risks || [];
-  const brokenIds = architecture.brokenNodeIds || [];
 
   // 1. File organization — how many distinct folders
   const folderSet = new Set();
@@ -137,7 +158,9 @@ function analyzeArchitecture(analysis, architecture, codeIntel) {
   if (circRisk.length === 0) {
     ledger.credit('No circular dependencies detected', 12);
   } else {
-    ledger.penalty(`${circRisk.length} circular dependency/dependencies found`, circRisk.length * 5);
+    // One risk is emitted per node in the cycle, so a single large cycle could
+    // otherwise wipe out the whole category.
+    ledger.penalty(`${circRisk.length} circular dependency/dependencies found`, Math.min(circRisk.length * 5, 15));
   }
 
   // 3. Entry points — module boundaries. Judged relative to codebase size: a
@@ -170,12 +193,15 @@ function analyzeArchitecture(analysis, architecture, codeIntel) {
     ledger.penalty(`${deadRisks.length} dead code instance(s) detected`, Math.min(deadRisks.length * 2, 12));
   }
 
-  // 5. Broken imports
+  // 5. Broken imports — only `unresolved-import` risks count here.
+  //    `brokenNodeIds` marks every file carrying a *high-severity* risk
+  //    (unmatched API calls included), which is not evidence of a broken
+  //    import and used to double-count unrelated problems into this metric.
   const brokenRisks = risks.filter(r => r.kind === 'unresolved-import');
-  if (brokenRisks.length === 0 && brokenIds.length === 0) {
+  if (brokenRisks.length === 0) {
     ledger.credit('All imports resolve correctly', 8);
   } else {
-    const total = brokenRisks.length + brokenIds.length;
+    const total = new Set(brokenRisks.map(r => r.fileId)).size;
     ledger.penalty(`${total} broken import(s) — build may fail`, Math.min(total * 4, 15));
   }
 
@@ -234,15 +260,37 @@ function analyzeCodeQuality(analysis, architecture, codeIntel) {
     ledger.penalty(`${deadRisks.length} dead code instance(s) — unused functions`, Math.min(deadRisks.length * 4, 15));
   }
 
-  // 5. Large files (>50KB) — harder to maintain
-  const largeFiles = files.filter(f => f.size && f.size > 50000);
+  // 5. Large files (>50KB) — harder to maintain. Vendored and harness trees
+  //    are excluded: their size reflects upstream projects, not this code.
+  //    Documentation, data and generated text are excluded too: a 100KB README
+  //    or changelog is normal and splitting it would not help anyone.
+  const largeFiles = files.filter(f =>
+    f.size && f.size > 50000
+    && !isVendoredOrHarnessPath(f.path)
+    && /\.(js|jsx|ts|tsx|mjs|cjs|py|rb|go|java|kt|cs|rs|swift|php|c|cc|cpp|h|hpp|vue|svelte)$/i.test(f.path)
+  );
   if (largeFiles.length > 0) {
     ledger.penalty(`${largeFiles.length} file(s) over 50KB — consider splitting`, Math.min(largeFiles.length * 2, 8));
   } else {
     ledger.note('No oversized files detected');
   }
 
-  // 6. Top exporters — files with many exports
+  // 6. Test suite — a regression suite is the strongest maintainability signal
+  //    a repository can carry, and it is measurable from the file list alone.
+  const testFiles = files.filter(f =>
+    /(^|\/)(tests?|specs?|__tests__|e2e)\//i.test(f.path)
+    || /(^|\/)(test|spec)[-_.]/i.test(f.path)
+    || /\.(test|spec)\.[cm]?[jt]sx?$/i.test(f.path)
+  );
+  if (testFiles.length >= 10) {
+    ledger.credit(`${testFiles.length} test file(s) — regression suite present`, 5);
+  } else if (testFiles.length > 0) {
+    ledger.credit(`${testFiles.length} test file(s) present`, 2);
+  } else {
+    ledger.note('No test files detected');
+  }
+
+  // 7. Top exporters — files with many exports
   const topExports = codeIntel?.topExporters || [];
   if (topExports.length > 0) {
     ledger.credit(`${topExports.length} high-export file(s) — clear module boundaries`, 3);
@@ -260,9 +308,11 @@ function analyzeSecurity(analysis) {
   // file, which made the security score incoherent.
   const isTemplateFile = (filePath = '') => /\.(example|sample|template|dist|default)$/i.test(filePath);
 
-  // 1. Sensitive files in repo
+  // 1. Sensitive files in repo — `.env` is handled by rule 2 so a single file
+  //    is never penalised twice, and test/fixture data is not a committed
+  //    secret (a `fixtures/valid.env` is a fixture by construction).
   const secretFiles = files.filter(f =>
-    /\.(env|pem|key|secret|credential)/i.test(f.path) && !isTemplateFile(f.path)
+    /\.(pem|key|secret|credential)/i.test(f.path) && !isTemplateFile(f.path) && !isTestFixturePath(f.path)
   );
   if (secretFiles.length > 0) {
     ledger.penalty(`Sensitive file(s) in repo: ${secretFiles.map(f => f.path).join(', ')}`, secretFiles.length * 8);
@@ -270,14 +320,14 @@ function analyzeSecurity(analysis) {
 
   // 2. .env files — should be gitignored
   const envFiles = files.filter(f => /\.env$/i.test(f.path) || /\.env\./i.test(f.path))
-    .filter(f => !isTemplateFile(f.path));
+    .filter(f => !isTemplateFile(f.path) && !isTestFixturePath(f.path));
   if (envFiles.length > 0) {
     ledger.penalty(`${envFiles.length} .env file(s) in repo — ensure they're in .gitignore`, 10);
   }
 
   // 3. Config files present (good practice)
   const configFiles = files.filter(f =>
-    /(\.eslintrc|\.prettierrc|tsconfig|jest\.config|\.env\.example)/i.test(f.path)
+    /(\.eslintrc|eslint\.config|\.prettierrc|prettier\.config|tsconfig|jest\.config|vitest\.config|\.editorconfig|\.env\.example)/i.test(f.path)
   );
   if (configFiles.length > 0) {
     ledger.credit(`${configFiles.length} config file(s) for code quality enforcement`, 5);
@@ -287,6 +337,16 @@ function analyzeSecurity(analysis) {
   const lockFiles = files.filter(f => /(package-lock|yarn\.lock|pnpm-lock)/i.test(f.path));
   if (lockFiles.length > 0) {
     ledger.credit('Lock file present for deterministic dependency resolution', 5);
+  } else {
+    // Some ecosystems pin dependencies in-tree instead of a manifest lock
+    // (node vendors `deps/`, Go uses `vendor/`). Same guarantee, different
+    // mechanism — without this those repositories looked unversioned.
+    const vendoredDirs = new Set(files
+      .map(f => String(f.path).split('/')[0])
+      .filter(dir => /^(deps|vendor|third_party|thirdparty|external)$/i.test(dir)));
+    if (vendoredDirs.size > 0) {
+      ledger.credit(`Vendored dependencies (${[...vendoredDirs].join(', ')}) — versions pinned in-tree`, 5);
+    }
   }
 
   // 5. .gitignore present
@@ -327,10 +387,10 @@ function analyzeMaintainability(analysis, architecture, codeIntel) {
     ledger.penalty(`${deadRisks.length} dead code instance(s) need cleanup`, Math.min(deadRisks.length * 3, 12));
   }
 
-  // 3. Broken imports
+  // 3. Broken imports — only `unresolved-import` risks count (see the
+  //    architecture category for why `brokenNodeIds` is not used here).
   const brokenRisks = risks.filter(r => r.kind === 'unresolved-import');
-  const brokenIds = architecture.brokenNodeIds || [];
-  const totalBroken = brokenRisks.length + brokenIds.length;
+  const totalBroken = new Set(brokenRisks.map(r => r.fileId)).size;
   if (totalBroken === 0) {
     ledger.credit('All imports resolve correctly', 10);
   } else {

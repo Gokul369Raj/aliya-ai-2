@@ -45,11 +45,12 @@ app.use(express.json({ limit: '2mb' }));
  * older projects get recomputed from the local clone instead of showing stale
  * results.
  */
-const ANALYSIS_ENGINE_VERSION = 10;
+const ANALYSIS_ENGINE_VERSION = 11;
 
 /**
- * Refresh architecture intelligence for analyses produced by an older flow
- * engine. Runs at most once per project per version.
+ * Refresh the file-derived analysis (architecture, code intelligence, graph,
+ * file list, structure, summary, search index) for analyses produced by an
+ * older engine version. Runs at most once per project per version.
  */
 async function ensureFreshArchitecture(repoRecord) {
   const analysis = repoRecord?.analysis;
@@ -63,48 +64,35 @@ async function ensureFreshArchitecture(repoRecord) {
       return analysis;
     }
 
-    const architecture = fresh.architecture;
-    analysis.flows = architecture.flows;
-    // Mirror the exact shape repo-analyzer produces: the summary lives under
-    // `architecture.summary`, and `analysis.summary.architecture` is a copy
-    // kept for backwards compatibility.
-    analysis.architecture = {
-      summary: architecture.summary,
-      risks: architecture.risks,
-      deadNodeIds: architecture.deadNodeIds,
-      brokenNodeIds: architecture.brokenNodeIds,
-    };
-    if (analysis.summary) {
-      analysis.summary.architecture = architecture.summary;
-    }
-    if (fresh.codeIntelligence) {
-      analysis.codeIntelligence = fresh.codeIntelligence;
+    // Replace every file-derived payload in one pass so the file list, tree,
+    // graph, risks and summary cannot drift apart. `fresh.analysis` carries
+    // the exact shape `analyzeRepository` produces; `analysis.architecture`
+    // is already mirrored as `{ summary, risks, deadNodeIds, brokenNodeIds }`
+    // with `summary.architecture` kept for backwards compatibility.
+    const freshAnalysis = fresh.analysis;
+    analysis.files = freshAnalysis.files;
+    analysis.structure = freshAnalysis.structure;
+    analysis.graph = freshAnalysis.graph;
+    analysis.flows = freshAnalysis.flows;
+    analysis.architecture = freshAnalysis.architecture;
+    analysis.codeIntelligence = freshAnalysis.codeIntelligence;
+    if (analysis.summary && freshAnalysis.summary) {
+      analysis.summary = { ...analysis.summary, ...freshAnalysis.summary };
     }
     // The UI renders `analysis.runFlow` and `analysis.summary.description`,
     // both of which are baked in at analysis time.
     if (fresh.runFlow) {
       analysis.runFlow = fresh.runFlow;
     }
-    if (fresh.description && analysis.summary) {
-      analysis.summary.description = fresh.description;
-    }
-
-    // Node annotations drive graph colouring, layer badges and risk markers.
-    const annotations = architecture.nodeAnnotations || {};
-    for (const node of analysis.graph?.nodes || []) {
-      const annotation = annotations[node.id];
-      if (!annotation) continue;
-      node.roles = annotation.roles;
-      node.layer = annotation.layer;
-      node.status = annotation.status;
-      node.riskCount = annotation.riskCount;
-      node.riskLabels = annotation.riskLabels;
-      node.architectureRole = annotation.architectureRole;
+    // Search must follow the refreshed file list, otherwise results point at
+    // files that are no longer part of the payload.
+    if (fresh.searchIndex) {
+      setSearchIndex(repoRecord.repoId, fresh.searchIndex);
     }
 
     analysis.analysisEngineVersion = ANALYSIS_ENGINE_VERSION;
     touchRepo(repoRecord.repoId);
-    console.log(`Refreshed architecture for ${analysis.repoName}`);
+    console.log(`Refreshed analysis for ${analysis.repoName}`);
   } catch (error) {
     console.warn('Architecture refresh failed:', error.message);
   }
@@ -119,8 +107,11 @@ async function ensureFreshArchitecture(repoRecord) {
  */
 async function resolveCommitHistory(repoRecord) {
   const cached = repoRecord?.analysis?.commitHistory;
-  if (Array.isArray(cached) && cached.length) {
-    return cached;
+  const cachedCommits = Array.isArray(cached)
+    ? cached
+    : Array.isArray(cached?.commits) ? cached.commits : [];
+  if (cachedCommits.length) {
+    return cachedCommits;
   }
   if (!repoRecord?.repoPath) {
     return [];
@@ -132,6 +123,54 @@ async function resolveCommitHistory(repoRecord) {
     console.warn('Unable to resolve commit history:', error.message);
     return [];
   }
+}
+
+/**
+ * History already on disk beats another git walk.
+ *
+ * The /commits route used to call `getCommitHistory` unconditionally, so a
+ * repo whose clone iCloud had evicted re-walked (and timed out on) git every
+ * time even though a complete history was sitting in projects.json. A stored
+ * answer is only skipped while the clone is still shallow — that is the one
+ * case where a fresh read adds data (the deepen).
+ */
+function readStoredCommitHistory(repoRecord) {
+  const stored = repoRecord?.analysis?.commitHistory;
+  if (!stored) return null;
+
+  // Legacy records carried a bare commits array.
+  if (Array.isArray(stored)) {
+    if (!stored.length) return null;
+    return {
+      limit: stored.length,
+      commits: stored,
+      authors: Array.from(new Set(stored.map((commit) => commit.author).filter(Boolean))).sort(),
+      files: Array.from(new Set(stored.flatMap((commit) => commit.changedFiles || []))).sort(),
+      shallow: false,
+      availableCommits: stored.length,
+      deepened: false,
+      deepening: false,
+      generatedAt: null,
+    };
+  }
+
+  if (!Array.isArray(stored.commits) || !stored.commits.length) return null;
+  if (stored.shallow) return null;
+  return stored;
+}
+
+/**
+ * Write a freshly computed history back onto the analysis so the next process
+ * start serves it from disk instead of walking git again. Only done when the
+ * record has nothing yet — persisting costs a full projects.json rewrite.
+ */
+function persistCommitHistory(repoRecord, history) {
+  if (!repoRecord?.analysis || !history || history.deepening) return;
+  if (repoRecord.analysis.commitHistory) return;
+  if (!Array.isArray(history.commits) || history.commits.length === 0) return;
+
+  repoRecord.analysis.commitHistory = history;
+  saveRepo(repoRecord);
 }
 
 app.get('/api/health', (req, res) => {
@@ -214,6 +253,7 @@ app.get('/api/repos/:repoId', async (req, res) => {
 });
 
 app.delete('/api/repos/:repoId', (req, res) => {
+  healthCache.delete(req.params.repoId);
   const repoRecord = deleteRepo(req.params.repoId);
   if (!repoRecord) return res.status(404).json({ error: 'Repository not found.' });
   return res.status(204).end();
@@ -297,7 +337,11 @@ app.get('/api/repos/:repoId/commits', async (req, res) => {
   }
 
   try {
+    const stored = readStoredCommitHistory(repoRecord);
+    if (stored) return res.json(stored);
+
     const history = await getCommitHistory(repoRecord.repoPath, req.query.limit);
+    persistCommitHistory(repoRecord, history);
     return res.json(history);
   } catch (error) {
     console.error('Commit history failed:', error);
@@ -494,6 +538,16 @@ app.post('/api/ai/ask/stream', async (req, res) => {
 });
 
 // ── Health Score Endpoint ──
+/**
+ * Health scoring is the most expensive read in the app: it walks files off
+ * disk, resolves commit history and re-runs the analyser. That measured
+ * ~0.5–0.8s on every request, and the panel remounts it each time the view is
+ * reopened. Cache it against the analysis object it was computed from so a
+ * re-scan (a new object) invalidates it naturally.
+ */
+const HEALTH_CACHE_TTL_MS = 10 * 60 * 1000;
+const healthCache = new Map();
+
 app.get('/api/repos/:repoId/health', async (req, res) => {
   const repoRecord = getRepo(req.params.repoId);
   if (!repoRecord) {
@@ -501,8 +555,21 @@ app.get('/api/repos/:repoId/health', async (req, res) => {
   }
 
   try {
-    const analysis = repoRecord.analysis;
+    // Runs first: it is a no-op once the stored analysis is current, and it
+    // mutates the very object the cache is keyed on.
     await ensureFreshArchitecture(repoRecord);
+    const analysis = repoRecord.analysis;
+
+    const hit = healthCache.get(repoRecord.repoId);
+    if (
+      hit
+      && hit.analysis === analysis
+      && hit.engineVersion === analysis?.analysisEngineVersion
+      && Date.now() - hit.at < HEALTH_CACHE_TTL_MS
+    ) {
+      return res.json(hit.result);
+    }
+
     const architecture = analysis?.architecture || {};
     const codeIntel = analysis?.codeIntelligence || {};
     // Commit history is not stored in the analysis payload (it would slow the
@@ -510,6 +577,14 @@ app.get('/api/repos/:repoId/health', async (req, res) => {
     const gitHistory = await resolveCommitHistory(repoRecord);
 
     const healthScore = analyzeHealthScore(analysis, architecture, codeIntel, gitHistory);
+
+    healthCache.set(repoRecord.repoId, {
+      analysis,
+      engineVersion: analysis?.analysisEngineVersion,
+      at: Date.now(),
+      result: healthScore,
+    });
+
     return res.json(healthScore);
   } catch (error) {
     console.error('Health score failed:', error);
