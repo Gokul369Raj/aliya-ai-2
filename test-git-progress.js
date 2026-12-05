@@ -1,4 +1,4 @@
-const simpleGit = require('simple-git');
+const { simpleGit } = require('simple-git');
 const fs = require('fs');
 fs.rmSync('test-repo', { recursive: true, force: true });
 const git = simpleGit({

@@ -7,6 +7,6 @@
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "open": "^11.0.0",
-    "simple-git": "^3.36.0"
+    "simple-git": "^4.1.0"
   }
 }
