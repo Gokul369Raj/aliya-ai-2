@@ -7395,16 +7395,16 @@ button.graph-control-btn[title="Focus Selected"] {
 }
 
 /* ── Landing hero ----------------------------------------------------------
-   Keep the first page focused on the repository action: one readable column,
-   no decorative media competing with the URL field. */
+   Keep the portrait in the hero, but remove the old card/layout around it.
+   The transparent character now sits directly on the paper background. */
 .tv-hero-inner {
-  max-width: 900px;
+  max-width: 1240px;
   margin: 0 auto;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 390px);
   align-items: center;
-  gap: 24px;
-  text-align: center;
+  gap: clamp(36px, 7vw, 96px);
+  text-align: left;
 }
 
 .tv-hero {
@@ -7416,9 +7416,10 @@ button.graph-control-btn[title="Focus Selected"] {
 }
 
 .tv-hero-copy {
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: 24px;
 }
 
@@ -7426,8 +7427,40 @@ button.graph-control-btn[title="Focus Selected"] {
   max-width: 620px;
 }
 
+.tv-hero-copy .tv-cta {
+  align-items: flex-start;
+}
+
+.tv-hero-copy .tv-benefits {
+  justify-content: flex-start;
+}
+
+.tv-portrait-stage {
+  width: min(100%, 390px);
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tv-portrait {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  animation: tvPortraitFloat 5.5s ease-in-out infinite;
+}
+
+@keyframes tvPortraitFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
 @media (max-width: 760px) {
   .tv-hero-inner {
+    grid-template-columns: 1fr;
     gap: 34px;
     text-align: center;
   }
@@ -7440,5 +7473,21 @@ button.graph-control-btn[title="Focus Selected"] {
   .tv-hero-copy .tv-benefits {
     align-items: center;
     justify-content: center;
+  }
+
+  .tv-portrait-stage {
+    width: min(78vw, 330px);
+    justify-self: center;
+    grid-row: 1;
+  }
+
+  .tv-hero-copy {
+    grid-row: 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tv-portrait {
+    animation: none;
   }
 }

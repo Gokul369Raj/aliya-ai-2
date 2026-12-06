@@ -1401,6 +1401,17 @@ function App() {
               )}
             </div>
 
+            <aside className="tv-portrait-stage" aria-label="Aliya AI pixel assistant">
+              <img
+                className="tv-portrait"
+                src="/aliya-portrait.png"
+                alt="Pixel-art portrait of Aliya AI wearing glasses and a red scarf"
+                width="1254"
+                height="1254"
+                fetchPriority="high"
+              />
+            </aside>
+
           </div>
         </main>
 
@@ -1956,6 +1967,7 @@ function App() {
                 />
               )}
             </div>
+
           </div>
 
           {isChatOpen ? (() => {
