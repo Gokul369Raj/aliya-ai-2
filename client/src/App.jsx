@@ -179,6 +179,16 @@ const FALLBACK_MODEL_CATALOG = {
 
 const ANALYSIS_PHASES = ['queued', 'cloning', 'parsing', 'building-graph', 'complete']
 
+// The landing character is a small, CSS-timed pixel-art loop. Keeping the
+// frames as separate assets makes the animation crisp at any size and avoids
+// shipping a large video for a simple idle moment.
+const LANDING_PORTRAIT_FRAMES = [
+  '/aliya-frames/aliya-01.png',
+  '/aliya-frames/aliya-02.png',
+  '/aliya-frames/aliya-03.png',
+  '/aliya-frames/aliya-04.png',
+]
+
 function clampPercent(value) {
   const numeric = Number(value)
   if (!Number.isFinite(numeric)) return 0
@@ -1402,14 +1412,26 @@ function App() {
             </div>
 
             <aside className="tv-portrait-stage" aria-label="Aliya AI pixel assistant">
-              <img
-                className="tv-portrait"
-                src="/aliya-portrait.png"
-                alt="Pixel-art portrait of Aliya AI wearing glasses and a red scarf"
-                width="1254"
-                height="1254"
-                fetchPriority="high"
-              />
+              <div
+                className="tv-portrait-animation"
+                role="img"
+                aria-label="Animated pixel-art portrait of Aliya AI"
+              >
+                {LANDING_PORTRAIT_FRAMES.map((src, index) => (
+                  <img
+                    key={src}
+                    className="tv-portrait-frame"
+                    src={src}
+                    alt=""
+                    aria-hidden="true"
+                    width="1254"
+                    height="1254"
+                    loading={index === 0 ? 'eager' : 'lazy'}
+                    decoding="async"
+                    style={{ '--frame-index': index }}
+                  />
+                ))}
+              </div>
             </aside>
 
           </div>

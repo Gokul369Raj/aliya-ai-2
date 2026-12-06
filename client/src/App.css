@@ -7443,14 +7443,34 @@ button.graph-control-btn[title="Focus Selected"] {
   justify-content: center;
 }
 
-.tv-portrait {
+.tv-portrait-animation {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  animation: tvPortraitFloat 6s ease-in-out infinite;
+}
+
+.tv-portrait-frame {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
   object-fit: contain;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
-  animation: tvPortraitFloat 5.5s ease-in-out infinite;
+  opacity: 0;
+  animation: tvPortraitFrame 16s ease-in-out infinite;
+  animation-delay: calc(var(--frame-index) * -4s);
+}
+
+.tv-portrait-frame:first-child {
+  opacity: 1;
+}
+
+@keyframes tvPortraitFrame {
+  0%, 20% { opacity: 1; }
+  25%, 100% { opacity: 0; }
 }
 
 @keyframes tvPortraitFloat {
@@ -7487,7 +7507,11 @@ button.graph-control-btn[title="Focus Selected"] {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tv-portrait {
+  .tv-portrait-animation,
+  .tv-portrait-frame {
     animation: none;
   }
+
+  .tv-portrait-frame:first-child { opacity: 1; }
+  .tv-portrait-frame:not(:first-child) { opacity: 0; }
 }
