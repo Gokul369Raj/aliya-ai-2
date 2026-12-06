@@ -1401,20 +1401,6 @@ function App() {
               )}
             </div>
 
-            <aside className="tv-portrait-stage" aria-label="Aliya AI pixel assistant">
-              <div className="tv-portrait-card">
-                <div className="tv-portrait-wind tv-portrait-wind-one" aria-hidden="true" />
-                <div className="tv-portrait-wind tv-portrait-wind-two" aria-hidden="true" />
-                <img
-                  className="tv-portrait"
-                  src="/aliya-portrait.png"
-                  alt="Pixel-art portrait of Aliya AI wearing glasses and a red scarf"
-                  width="1254"
-                  height="1254"
-                  fetchPriority="high"
-                />
-              </div>
-            </aside>
           </div>
         </main>
 
