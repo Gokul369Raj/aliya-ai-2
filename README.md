@@ -313,10 +313,22 @@ calls, npm manifest hygiene, security headers and HTTP error responses.
 With **Enable AI team review**, the nine specialists each make an independent
 provider request; Lens, Memo and Atlas follow with their own requests. There are
 up to 12 calls per mission. Supported adapters: OpenAI, Anthropic, Gemini,
-OpenRouter, xAI, DeepSeek, Mistral, Groq and Perplexity. Source excerpts and evidence
-are sent to the selected provider. API keys from this panel are held in memory and
-are never included in scan reports. The application's existing saved chat
+OpenRouter, xAI, DeepSeek, Mistral, Groq and Perplexity, plus any local or hosted
+OpenAI-compatible endpoint configured as **Custom**. OpenRouter is the broadest
+option when you need a model that is not in the short picker: enter its
+`author/model` ID as a custom model. Direct-provider catalogs are intentionally
+short and can change; the custom model field prevents a stale catalog entry from
+blocking a valid provider model. Source excerpts and evidence are sent to the
+selected provider. API keys from the Security Office panel are held in memory
+and are never included in scan reports. The application's existing saved chat
 configuration may prefill the panel.
+
+For the main repository chat, choose **Custom / local OpenAI-compatible** to use a
+local server such as Ollama. Set `ALIYA_CUSTOM_BASE_URL` before starting Aliya
+(the default is `http://localhost:11434/v1`) and enter the model name exposed by
+that server. Local endpoints may omit an API key; hosted providers still require
+their own key. Provider failures are reported with the provider response and the
+buffered request path remains available when streaming is unavailable.
 
 A matched source line proves that the line exists, **not that an exploit exists**.
 Static matches and AI suggestions remain `needs-review`; missing headers are

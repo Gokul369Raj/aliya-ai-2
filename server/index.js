@@ -440,7 +440,7 @@ app.post('/api/ai/ask', async (req, res) => {
     conversationHistory, // NEW: last N messages for follow-up context
   } = req.body || {};
 
-  if (!repoId || !question || !apiKey) {
+  if (!repoId || !question || (provider !== 'custom' && !apiKey)) {
     return res.status(400).json({ error: 'Repository, question, and API key are required.' });
   }
 
@@ -487,7 +487,7 @@ app.post('/api/ai/ask/stream', async (req, res) => {
     conversationHistory,
   } = req.body || {};
 
-  if (!repoId || !question || !apiKey) {
+  if (!repoId || !question || (provider !== 'custom' && !apiKey)) {
     return res.status(400).json({ error: 'Repository, question, and API key are required.' });
   }
 

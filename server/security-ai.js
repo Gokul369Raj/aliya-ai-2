@@ -10,9 +10,11 @@ const BASES = {
   perplexity: "https://api.perplexity.ai",
 };
 function validateAI(ai) {
-  if (!ai || !ai.apiKey) return null;
-  if (![...Object.keys(BASES), "anthropic", "gemini"].includes(ai.provider))
+  if (!ai || (!ai.apiKey && ai.provider !== "custom")) return null;
+  if (![...Object.keys(BASES), "anthropic", "gemini", "custom"].includes(ai.provider))
     throw new Error("Choose a supported AI provider for Security Office.");
+  if (ai.provider === "custom" && !String(ai.model || "").trim())
+    throw new Error("Enter a model ID for the custom OpenAI-compatible endpoint.");
   if (
     typeof ai.apiKey !== "string" ||
     ai.apiKey.length > 500 ||
@@ -54,6 +56,17 @@ async function reviewWithAI(agent, context, ai, signal) {
       systemInstruction: { parts: [{ text: instruction }] },
       contents: [{ parts: [{ text: input }] }],
       generationConfig: { maxOutputTokens: 1500 },
+    };
+  } else if (ai.provider === "custom") {
+    endpoint = `${process.env.ALIYA_CUSTOM_BASE_URL || "http://localhost:11434/v1"}/chat/completions`;
+    if (ai.apiKey) headers.Authorization = `Bearer ${ai.apiKey}`;
+    body = {
+      model: ai.model,
+      max_tokens: 1500,
+      messages: [
+        { role: "system", content: instruction },
+        { role: "user", content: input },
+      ],
     };
   } else {
     endpoint = `${BASES[ai.provider]}/chat/completions`;

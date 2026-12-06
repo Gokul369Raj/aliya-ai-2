@@ -2,6 +2,7 @@ const MODEL_CATALOG = {
   openai: {
     label: 'OpenAI',
     docsUrl: 'https://platform.openai.com/docs/models',
+    supportsCustomModel: true,
     models: [
       { id: 'gpt-4.1', label: 'GPT-4.1', recommended: true },
       { id: 'gpt-4.1-mini', label: 'GPT-4.1 Mini' },
@@ -12,6 +13,7 @@ const MODEL_CATALOG = {
   gemini: {
     label: 'Google Gemini',
     docsUrl: 'https://ai.google.dev/gemini-api/docs/models/gemini-v2',
+    supportsCustomModel: true,
     models: [
       { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', recommended: true },
       { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
@@ -60,7 +62,7 @@ const MODEL_CATALOG = {
     docsUrl: 'https://api-docs.deepseek.com/quick_start/pricing',
     supportsCustomModel: true,
     models: [
-      { id: 'deepseek-v4-flash', label: 'DeepSeek V4 Flash', recommended: true },
+      { id: 'deepseek-flash', label: 'DeepSeek Flash', recommended: true },
       { id: 'deepseek-chat', label: 'DeepSeek Chat' },
       { id: 'deepseek-reasoner', label: 'DeepSeek Reasoner' },
     ],
@@ -70,9 +72,9 @@ const MODEL_CATALOG = {
     docsUrl: 'https://docs.mistral.ai/models/overview',
     supportsCustomModel: true,
     models: [
-      { id: 'mistral-medium-3.5', label: 'Mistral Medium 3.5', recommended: true },
-      { id: 'mistral-small-4', label: 'Mistral Small 4' },
-      { id: 'mistral-large-3', label: 'Mistral Large 3' },
+      { id: 'mistral-medium-latest', label: 'Mistral Medium (latest)', recommended: true },
+      { id: 'mistral-small-latest', label: 'Mistral Small (latest)' },
+      { id: 'mistral-large-latest', label: 'Mistral Large (latest)' },
       { id: 'codestral-latest', label: 'Codestral' },
     ],
   },
@@ -96,6 +98,14 @@ const MODEL_CATALOG = {
       { id: 'sonar', label: 'Sonar' },
       { id: 'sonar-reasoning-pro', label: 'Sonar Reasoning Pro' },
       { id: 'sonar-deep-research', label: 'Sonar Deep Research' },
+    ],
+  },
+  custom: {
+    label: 'Custom / local OpenAI-compatible',
+    docsUrl: 'https://github.com/Gokul369Raj/aliya-ai-2#ai-configuration',
+    supportsCustomModel: true,
+    models: [
+      { id: '__custom__', label: 'Enter a model ID', recommended: true },
     ],
   },
 };

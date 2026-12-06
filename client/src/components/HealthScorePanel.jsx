@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { createElement, useEffect, useState } from 'react';
 import { Building2, Sparkles, Shield, Wrench, BookOpen } from 'lucide-react';
 import { getHealthScore } from '../api';
 import PanelLoader from './PanelLoader';
@@ -194,11 +194,16 @@ export default function HealthScorePanel({ repoId }) {
 
       {/* Category breakdown */}
       <div className="health-categories">
-        {CATEGORY_META.map(({ key, label }) => {
+        {CATEGORY_META.map(({ key, label, icon: CategoryIcon }) => {
           const data = scores[key];
           if (!data) return null;
           const isOpen = expanded === key;
           const color = getScoreColor(data.score);
+          const categoryIcon = createElement(CategoryIcon, {
+            size: 13,
+            className: 'health-category-icon',
+            'aria-hidden': true,
+          });
           return (
             <button
               key={key}
@@ -209,7 +214,7 @@ export default function HealthScorePanel({ repoId }) {
               title={`${label} — show what earned and what cost points`}
             >
               <span className="health-category-head">
-                <Icon size={13} className="health-category-icon" />
+                {categoryIcon}
                 <span className="health-category-label">{label}</span>
               </span>
               <span className="health-category-value">

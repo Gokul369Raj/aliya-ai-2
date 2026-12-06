@@ -158,11 +158,12 @@ async function callOpenAI({ apiKey, model, prompt, maxTokens = 550 }) {
 }
 
 async function callOpenAICompatible({ apiKey, model, prompt, baseUrl, providerLabel, extraHeaders = {}, maxTokens = 550 }) {
+  const authHeaders = apiKey ? { Authorization: `Bearer ${apiKey}` } : {};
   const response = await fetch(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
+      ...authHeaders,
       ...extraHeaders,
     },
     body: JSON.stringify({
@@ -357,6 +358,17 @@ async function askRepository({
     });
   }
 
+  if (resolvedProvider === 'custom') {
+    return callOpenAICompatible({
+      apiKey,
+      model: resolvedModel,
+      prompt,
+      baseUrl: process.env.ALIYA_CUSTOM_BASE_URL || 'http://localhost:11434/v1',
+      providerLabel: 'Custom OpenAI-compatible endpoint',
+      maxTokens: outputTokens,
+    });
+  }
+
   return callOpenAI({ apiKey, model: resolvedModel, prompt, maxTokens: outputTokens });
 }
 
@@ -420,11 +432,12 @@ async function* streamOpenAIResponses({ apiKey, model, prompt, maxTokens }) {
 }
 
 async function* streamOpenAICompatible({ apiKey, model, prompt, baseUrl, providerLabel, extraHeaders = {}, maxTokens }) {
+  const authHeaders = apiKey ? { Authorization: `Bearer ${apiKey}` } : {};
   const response = await fetch(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
+      ...authHeaders,
       ...extraHeaders,
     },
     body: JSON.stringify({
@@ -563,6 +576,18 @@ async function streamRepositoryAnswer({
   }
   if (resolvedProvider === 'deepseek') {
     return streamOpenAICompatible({ ...shared, baseUrl: 'https://api.deepseek.com', providerLabel: 'DeepSeek' });
+  }
+  if (resolvedProvider === 'xai') {
+    return streamOpenAICompatible({ ...shared, baseUrl: 'https://api.x.ai/v1', providerLabel: 'xAI' });
+  }
+  if (resolvedProvider === 'mistral') {
+    return streamOpenAICompatible({ ...shared, baseUrl: 'https://api.mistral.ai/v1', providerLabel: 'Mistral' });
+  }
+  if (resolvedProvider === 'groq') {
+    return streamOpenAICompatible({ ...shared, baseUrl: 'https://api.groq.com/openai/v1', providerLabel: 'Groq' });
+  }
+  if (resolvedProvider === 'perplexity') {
+    return streamOpenAICompatible({ ...shared, baseUrl: 'https://api.perplexity.ai', providerLabel: 'Perplexity' });
   }
   if (resolvedProvider === 'custom') {
     return streamOpenAICompatible({

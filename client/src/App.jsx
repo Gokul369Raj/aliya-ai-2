@@ -40,6 +40,7 @@ const DEFAULT_CONFIG = {
 const FALLBACK_MODEL_CATALOG = {
   openai: {
     label: 'OpenAI',
+    supportsCustomModel: true,
     models: [
       { id: 'gpt-4.1', label: 'GPT-4.1', recommended: true },
       { id: 'gpt-4.1-mini', label: 'GPT-4.1 Mini' },
@@ -49,6 +50,7 @@ const FALLBACK_MODEL_CATALOG = {
   },
   gemini: {
     label: 'Google Gemini',
+    supportsCustomModel: true,
     models: [
       { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', recommended: true },
       { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
@@ -89,7 +91,7 @@ const FALLBACK_MODEL_CATALOG = {
     label: 'DeepSeek',
     supportsCustomModel: true,
     models: [
-      { id: 'deepseek-v4-flash', label: 'DeepSeek V4 Flash', recommended: true },
+      { id: 'deepseek-flash', label: 'DeepSeek Flash', recommended: true },
       { id: 'deepseek-chat', label: 'DeepSeek Chat' },
       { id: 'deepseek-reasoner', label: 'DeepSeek Reasoner' },
     ],
@@ -98,9 +100,9 @@ const FALLBACK_MODEL_CATALOG = {
     label: 'Mistral AI',
     supportsCustomModel: true,
     models: [
-      { id: 'mistral-medium-3.5', label: 'Mistral Medium 3.5', recommended: true },
-      { id: 'mistral-small-4', label: 'Mistral Small 4' },
-      { id: 'mistral-large-3', label: 'Mistral Large 3' },
+      { id: 'mistral-medium-latest', label: 'Mistral Medium (latest)', recommended: true },
+      { id: 'mistral-small-latest', label: 'Mistral Small (latest)' },
+      { id: 'mistral-large-latest', label: 'Mistral Large (latest)' },
       { id: 'codestral-latest', label: 'Codestral' },
     ],
   },
@@ -121,6 +123,13 @@ const FALLBACK_MODEL_CATALOG = {
       { id: 'sonar', label: 'Sonar' },
       { id: 'sonar-reasoning-pro', label: 'Sonar Reasoning Pro' },
       { id: 'sonar-deep-research', label: 'Sonar Deep Research' },
+    ],
+  },
+  custom: {
+    label: 'Custom / local OpenAI-compatible',
+    supportsCustomModel: true,
+    models: [
+      { id: '__custom__', label: 'Enter a model ID', recommended: true },
     ],
   },
 }
@@ -613,6 +622,9 @@ function App() {
     ...assistantConfig,
     model: effectiveModel,
   }), [assistantConfig, effectiveModel])
+  const aiReady = activeProvider === 'custom'
+    ? Boolean(effectiveModel)
+    : Boolean(assistantConfig.apiKey.trim())
   const activeFilterCount = filterType === 'language' ? filterLanguages.length : filterCategories.length
 
   const updateFilterMenuPosition = useCallback(() => {
@@ -1077,7 +1089,7 @@ function App() {
 
   async function submitQuestion(promptText) {
     const prompt = promptText.trim()
-    if (!analysis || !assistantConfig.apiKey.trim() || !prompt) return
+    if (!analysis || !aiReady || !prompt) return
     setError('')
     setAiBusy(true)
     setStreamingText('')
@@ -1390,9 +1402,9 @@ function App() {
                 {analysis.graph?.nodes?.length || 0} nodes
               </span>
             </div>
-            <span className={`nav-ai-status ${assistantConfig.apiKey ? 'is-ready' : ''}`}>
+            <span className={`nav-ai-status ${aiReady ? 'is-ready' : ''}`}>
               <span className="nav-ai-dot" />
-              {assistantConfig.apiKey ? 'AI ready' : 'AI offline'}
+              {aiReady ? 'AI ready' : 'AI offline'}
             </span>
           </div>
         )}
@@ -1895,7 +1907,7 @@ function App() {
                   <div className="chat-header-copy">
                     <strong>Aliya AI</strong>
                     <span>
-                      {assistantConfig.apiKey
+                      {aiReady
                         ? `${activeProviderInfo?.label || activeProvider} · ${effectiveModel || 'default'}`
                         : 'Connect an API key to start'}
                     </span>
@@ -1941,7 +1953,7 @@ function App() {
                           type="button"
                           className="chat-empty-card"
                           onClick={() => submitQuestion(prompt.question)}
-                          disabled={!assistantConfig.apiKey || !analysis}
+                          disabled={!aiReady || !analysis}
                         >
                           <strong>{prompt.label}</strong>
                           <span>{prompt.hint}</span>
@@ -2006,11 +2018,11 @@ function App() {
                         submitQuestion(question)
                       }
                     }}
-                    placeholder={assistantConfig.apiKey ? "Ask about the code…" : "Connect AI key to ask questions"} 
-                    disabled={!assistantConfig.apiKey}
+                    placeholder={aiReady ? "Ask about the code…" : "Connect AI to ask questions"}
+                    disabled={!aiReady}
                     rows={chatInputRows}
                   />
-                  <button type="submit" disabled={aiBusy || !analysis || !assistantConfig.apiKey || !question.trim()} title="Send (Enter)">
+                  <button type="submit" disabled={aiBusy || !analysis || !aiReady || !question.trim()} title="Send (Enter)">
                     <Sparkles size={16} />
                   </button>
                 </form>
@@ -2137,6 +2149,11 @@ function App() {
                 <span>API Key (Stored locally)</span>
                 <input type="password" value={assistantConfig.apiKey} onChange={e => setAssistantConfig(c => ({...c, apiKey: e.target.value}))} placeholder="sk-..." />
               </label>
+              {activeProvider === 'custom' && (
+                <p className="settings-help">
+                  Custom endpoint uses <code>ALIYA_CUSTOM_BASE_URL</code> on the server (default: local Ollama at <code>http://localhost:11434/v1</code>). An API key is optional.
+                </p>
+              )}
             </div>
             <div className="modal-footer">
               <button className="primary" onClick={() => setIsSettingsOpen(false)}>Save</button>
