@@ -1432,10 +1432,10 @@ function App() {
                 muted
                 playsInline
                 preload="auto"
-                poster="/aliya-story-30s-poster.png"
+        poster="/aliya-story-24s-poster.png"
                 aria-label="Animated pixel-art Aliya AI assistant"
               >
-                <source src="/aliya-story-30s-alpha.webm" type="video/webm" />
+        <source src="/aliya-story-24s-alpha.webm" type="video/webm" />
               </video>
             </aside>
 
