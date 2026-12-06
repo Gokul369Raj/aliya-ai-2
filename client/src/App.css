@@ -7435,7 +7435,7 @@ button.graph-control-btn[title="Focus Selected"] {
 }
 
 .tv-portrait-stage {
-  width: min(100%, 330px);
+  width: min(100%, 360px);
   aspect-ratio: 478 / 850;
   justify-self: end;
   display: flex;
@@ -7477,7 +7477,7 @@ button.graph-control-btn[title="Focus Selected"] {
   }
 
   .tv-portrait-stage {
-    width: min(78vw, 300px);
+    width: min(82vw, 340px);
     justify-self: center;
     grid-row: 1;
   }
