@@ -8,6 +8,7 @@ const BASES = {
   mistral: "https://api.mistral.ai/v1",
   groq: "https://api.groq.com/openai/v1",
   perplexity: "https://api.perplexity.ai",
+  freemodel: "https://freemodel.in/v1",
 };
 function validateAI(ai) {
   if (!ai || (!ai.apiKey && ai.provider !== "custom")) return null;

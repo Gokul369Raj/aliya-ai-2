@@ -358,6 +358,17 @@ async function askRepository({
     });
   }
 
+  if (resolvedProvider === 'freemodel') {
+    return callOpenAICompatible({
+      apiKey,
+      model: resolvedModel,
+      prompt,
+      baseUrl: 'https://freemodel.in/v1',
+      providerLabel: 'FreeModel',
+      maxTokens: outputTokens,
+    });
+  }
+
   if (resolvedProvider === 'custom') {
     return callOpenAICompatible({
       apiKey,
@@ -588,6 +599,9 @@ async function streamRepositoryAnswer({
   }
   if (resolvedProvider === 'perplexity') {
     return streamOpenAICompatible({ ...shared, baseUrl: 'https://api.perplexity.ai', providerLabel: 'Perplexity' });
+  }
+  if (resolvedProvider === 'freemodel') {
+    return streamOpenAICompatible({ ...shared, baseUrl: 'https://freemodel.in/v1', providerLabel: 'FreeModel' });
   }
   if (resolvedProvider === 'custom') {
     return streamOpenAICompatible({

@@ -38,6 +38,20 @@ const MODEL_CATALOG = {
       { id: 'meta-llama/llama-3.3-70b-instruct', label: 'Meta Llama 3.3 70B' },
     ],
   },
+  freemodel: {
+    label: 'FreeModel',
+    docsUrl: 'https://freemodel.in/docs/getting-started',
+    baseUrl: 'https://freemodel.in/v1',
+    supportsCustomModel: true,
+    remoteCatalog: true,
+    models: [
+      { id: 'gpt-6-luna', label: 'GPT-6 Luna', recommended: true },
+      { id: 'deepseek-v4.1-flash-1017', label: 'DeepSeek V4.1 Flash 1017' },
+      { id: 'claude-haiku-5.5', label: 'Claude Haiku 5.5' },
+      { id: 'grok-4.7', label: 'Grok 4.7' },
+      { id: 'glm-5.3-flash', label: 'GLM 5.3 Flash' },
+    ],
+  },
   anthropic: {
     label: 'Anthropic Claude',
     docsUrl: 'https://platform.claude.com/docs/en/about-claude/models/overview',
@@ -119,7 +133,46 @@ function getDefaultModel(provider) {
   return catalog?.models.find((model) => model.recommended)?.id || catalog?.models[0]?.id || '';
 }
 
+const DISCOVERY_BASE_URLS = Object.freeze({
+  openai: 'https://api.openai.com/v1',
+  openrouter: 'https://openrouter.ai/api/v1',
+  xai: 'https://api.x.ai/v1',
+  deepseek: 'https://api.deepseek.com',
+  mistral: 'https://api.mistral.ai/v1',
+  groq: 'https://api.groq.com/openai/v1',
+  perplexity: 'https://api.perplexity.ai',
+  freemodel: 'https://freemodel.in/v1',
+});
+
+async function discoverProviderModels(provider, apiKey) {
+  const baseUrl = DISCOVERY_BASE_URLS[provider];
+  if (!baseUrl) throw new Error('This provider does not expose a compatible model catalog.');
+  if (typeof apiKey !== 'string' || !apiKey.trim()) throw new Error('API key is required to load models.');
+
+  const response = await fetch(`${baseUrl}/models`, {
+    headers: { Authorization: `Bearer ${apiKey.trim()}` },
+    signal: AbortSignal.timeout(10000),
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(`Could not load ${provider} models (HTTP ${response.status}). Check the key, scope and quota.`);
+  }
+  const models = Array.isArray(payload?.data)
+    ? payload.data
+      .filter((item) => item && typeof item.id === 'string' && item.id.trim())
+      .map((item) => ({
+        id: item.id,
+        label: item.name || item.id,
+        contextWindow: item.context_length || item.context_window,
+        capabilities: item.capabilities,
+      }))
+    : [];
+  if (!models.length) throw new Error(`${provider} returned no usable chat models.`);
+  return models;
+}
+
 module.exports = {
+  discoverProviderModels,
   getDefaultModel,
   getModelCatalog,
 };

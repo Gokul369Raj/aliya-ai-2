@@ -313,10 +313,11 @@ calls, npm manifest hygiene, security headers and HTTP error responses.
 With **Enable AI team review**, the nine specialists each make an independent
 provider request; Lens, Memo and Atlas follow with their own requests. There are
 up to 12 calls per mission. Supported adapters: OpenAI, Anthropic, Gemini,
-OpenRouter, xAI, DeepSeek, Mistral, Groq and Perplexity, plus any local or hosted
+OpenRouter, FreeModel, xAI, DeepSeek, Mistral, Groq and Perplexity, plus any local or hosted
 OpenAI-compatible endpoint configured as **Custom**. OpenRouter is the broadest
 option when you need a model that is not in the short picker: enter its
-`author/model` ID as a custom model. Direct-provider catalogs are intentionally
+`author/model` ID as a custom model. FreeModel can load the key-scoped model list
+from its `/v1/models` endpoint after the key is entered. Direct-provider catalogs are intentionally
 short and can change; the custom model field prevents a stale catalog entry from
 blocking a valid provider model. Source excerpts and evidence are sent to the
 selected provider. API keys from the Security Office panel are held in memory

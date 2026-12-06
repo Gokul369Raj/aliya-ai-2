@@ -25,7 +25,7 @@ import AGENTS from "../../../server/security-agents.json";
 import PixelOffice, { PixelPerson } from "./PixelOffice";
 import "./SecurityOffice.css";
 import { downloadBlob, generateSecurityPdfReport } from "../utils/pdfReport";
-import { fetchModelCatalog } from "../api";
+import { fetchModelCatalog, fetchProviderModels } from "../api";
 
 const DONE = new Set([
   "complete",
@@ -293,6 +293,25 @@ export default function SecurityOffice({
       });
     return () => { cancelled = true; };
   }, []);
+
+  useEffect(() => {
+    if (!ai.apiKey.trim() || !modelCatalog[ai.provider]?.remoteCatalog) return undefined;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      fetchProviderModels(ai.provider, ai.apiKey)
+        .then(({ models }) => {
+          if (cancelled || !Array.isArray(models) || !models.length) return;
+          setModelCatalog((current) => ({
+            ...current,
+            [ai.provider]: { ...current[ai.provider], models },
+          }));
+        })
+        .catch(() => {
+          // Keep the documented fallback list; mission start reports invalid keys/scopes.
+        });
+    }, 650);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [ai.provider, ai.apiKey, modelCatalog[ai.provider]?.remoteCatalog]);
 
   useEffect(() => {
     const models = modelCatalog[ai.provider]?.models || [];
@@ -803,6 +822,7 @@ export default function SecurityOffice({
                         "anthropic",
                         "gemini",
                         "openrouter",
+                        "freemodel",
                         "xai",
                         "deepseek",
                         "mistral",

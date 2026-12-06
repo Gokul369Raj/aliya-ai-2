@@ -12,6 +12,7 @@ import {
   deleteRepository,
   fetchJob,
   fetchModelCatalog,
+  fetchProviderModels,
   fetchRepositoryFile,
   startRepositoryAnalysis,
 } from './api'
@@ -68,6 +69,18 @@ const FALLBACK_MODEL_CATALOG = {
       { id: 'x-ai/grok-4.3', label: 'xAI Grok 4.3' },
       { id: 'deepseek/deepseek-v4-flash', label: 'DeepSeek V4 Flash' },
       { id: 'mistralai/mistral-medium-3.5', label: 'Mistral Medium 3.5' },
+    ],
+  },
+  freemodel: {
+    label: 'FreeModel',
+    supportsCustomModel: true,
+    remoteCatalog: true,
+    models: [
+      { id: 'gpt-6-luna', label: 'GPT-6 Luna', recommended: true },
+      { id: 'deepseek-v4.1-flash-1017', label: 'DeepSeek V4.1 Flash 1017' },
+      { id: 'claude-haiku-5.5', label: 'Claude Haiku 5.5' },
+      { id: 'grok-4.7', label: 'Grok 4.7' },
+      { id: 'glm-5.3-flash', label: 'GLM 5.3 Flash' },
     ],
   },
   anthropic: {
@@ -706,6 +719,30 @@ function App() {
       ? { ...current, model: recommended }
       : current)
   }, [activeProvider, modelCatalog, assistantConfig.model])
+
+  // FreeModel and other OpenAI-compatible providers can expose a key-scoped
+  // catalog. Refresh it after the user finishes entering a key, then keep the
+  // provider's recommended model selected if the old model is unavailable.
+  useEffect(() => {
+    const remoteCatalog = modelCatalog[activeProvider]?.remoteCatalog
+    if (!assistantConfig.apiKey.trim() || !remoteCatalog) return undefined
+    let cancelled = false
+    const timer = setTimeout(() => {
+      fetchProviderModels(activeProvider, assistantConfig.apiKey)
+        .then(({ models }) => {
+          if (cancelled || !Array.isArray(models) || !models.length) return
+          setCatalog((current) => ({
+            ...current,
+            [activeProvider]: { ...current[activeProvider], models },
+          }))
+        })
+        .catch(() => {
+          // Keep the documented fallback list; the actual request will surface
+          // an actionable provider error if the key or scope is invalid.
+        })
+    }, 650)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [activeProvider, assistantConfig.apiKey, modelCatalog[activeProvider]?.remoteCatalog])
 
   useEffect(() => {
     const handleKeyDown = (e) => {
