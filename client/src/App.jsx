@@ -695,6 +695,18 @@ function App() {
     return () => window.removeEventListener('mousemove', handleMouseMove)
   }, [])
 
+  // Keep a provider's recommended model selected when the catalog arrives
+  // after the settings modal has opened or an older localStorage value is stale.
+  useEffect(() => {
+    const models = modelCatalog[activeProvider]?.models || []
+    if (!models.length || activeProvider === 'custom') return
+    const recommended = models.find((model) => model.recommended)?.id || models[0].id
+    if (assistantConfig.model && models.some((model) => model.id === assistantConfig.model)) return
+    setAssistantConfig((current) => current.provider === activeProvider
+      ? { ...current, model: recommended }
+      : current)
+  }, [activeProvider, modelCatalog, assistantConfig.model])
+
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape' && isFullscreen) {

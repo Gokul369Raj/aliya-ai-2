@@ -25,6 +25,7 @@ import AGENTS from "../../../server/security-agents.json";
 import PixelOffice, { PixelPerson } from "./PixelOffice";
 import "./SecurityOffice.css";
 import { downloadBlob, generateSecurityPdfReport } from "../utils/pdfReport";
+import { fetchModelCatalog } from "../api";
 
 const DONE = new Set([
   "complete",
@@ -247,6 +248,7 @@ export default function SecurityOffice({
     model: initialConfig.customModel || initialConfig.model || "",
     apiKey: initialConfig.apiKey || "",
   });
+  const [modelCatalog, setModelCatalog] = useState({});
   const [scan, setScan] = useState(null);
   const [scanId, setScanId] = useState(() => {
     try {
@@ -278,6 +280,27 @@ export default function SecurityOffice({
     ["complete", "skipped", "failed"].includes(a.status),
   ).length;
   const phaseIndex = PHASES.indexOf(scan?.phase);
+  const providerModels = modelCatalog[ai.provider]?.models || [];
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchModelCatalog()
+      .then((catalog) => {
+        if (!cancelled) setModelCatalog(catalog || {});
+      })
+      .catch(() => {
+        // The backend still resolves a provider default when the catalog is unavailable.
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    const models = modelCatalog[ai.provider]?.models || [];
+    if (!models.length || ai.provider === "custom") return;
+    const recommended = models.find((model) => model.recommended)?.id || models[0].id;
+    if (ai.model && models.some((model) => model.id === ai.model)) return;
+    setAI((current) => current.provider === ai.provider ? { ...current, model: recommended } : current);
+  }, [ai.provider, ai.model, modelCatalog]);
 
   useEffect(() => {
     if (!scanId) return;
@@ -767,9 +790,12 @@ export default function SecurityOffice({
                     <select
                       id="so-provider"
                       value={ai.provider}
-                      onChange={(e) =>
-                        setAI({ ...ai, provider: e.target.value, model: "" })
-                      }
+                      onChange={(e) => {
+                        const provider = e.target.value;
+                        const models = modelCatalog[provider]?.models || [];
+                        const recommended = models.find((model) => model.recommended)?.id || models[0]?.id || "";
+                        setAI({ ...ai, provider, model: provider === "custom" ? "" : recommended });
+                      }}
                       disabled={running || starting}
                     >
                       {[
@@ -782,6 +808,7 @@ export default function SecurityOffice({
                         "mistral",
                         "groq",
                         "perplexity",
+                        "custom",
                       ].map((p) => (
                         <option value={p} key={p}>
                           {p}
@@ -789,15 +816,28 @@ export default function SecurityOffice({
                       ))}
                     </select>
                     <label htmlFor="so-model">
-                      Model <span>provider default if blank</span>
+                      Model <span>auto-selected from provider catalog</span>
                     </label>
-                    <input
-                      id="so-model"
-                      value={ai.model}
-                      onChange={(e) => setAI({ ...ai, model: e.target.value })}
-                      disabled={running || starting}
-                      placeholder="Model ID"
-                    />
+                    {ai.provider === "custom" ? (
+                      <input
+                        id="so-model"
+                        value={ai.model}
+                        onChange={(e) => setAI({ ...ai, model: e.target.value })}
+                        disabled={running || starting}
+                        placeholder="provider/model-name"
+                      />
+                    ) : (
+                      <select
+                        id="so-model"
+                        value={ai.model}
+                        onChange={(e) => setAI({ ...ai, model: e.target.value })}
+                        disabled={running || starting || !providerModels.length}
+                      >
+                        {providerModels.map((model) => (
+                          <option value={model.id} key={model.id}>{model.label}</option>
+                        ))}
+                      </select>
+                    )}
                     <label htmlFor="so-key">API key</label>
                     <input
                       id="so-key"
