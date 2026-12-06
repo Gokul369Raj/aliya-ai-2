@@ -281,6 +281,13 @@ export default function SecurityOffice({
   ).length;
   const phaseIndex = PHASES.indexOf(scan?.phase);
   const providerModels = modelCatalog[ai.provider]?.models || [];
+  const providerNeedsKey = !["ollama", "lmstudio", "custom"].includes(ai.provider)
+    && !modelCatalog[ai.provider]?.optionalApiKey;
+  const supportedProviders = [
+    "openai", "anthropic", "gemini", "openrouter", "freemodel", "xai",
+    "deepseek", "mistral", "groq", "perplexity", "together", "fireworks",
+    "cerebras", "deepinfra", "huggingface", "ollama", "lmstudio", "custom",
+  ];
 
   useEffect(() => {
     let cancelled = false;
@@ -817,21 +824,9 @@ export default function SecurityOffice({
                       }}
                       disabled={running || starting}
                     >
-                      {[
-                        "openai",
-                        "anthropic",
-                        "gemini",
-                        "openrouter",
-                        "freemodel",
-                        "xai",
-                        "deepseek",
-                        "mistral",
-                        "groq",
-                        "perplexity",
-                        "custom",
-                      ].map((p) => (
+                      {supportedProviders.map((p) => (
                         <option value={p} key={p}>
-                          {p}
+                          {modelCatalog[p]?.label || p}
                         </option>
                       ))}
                     </select>
@@ -858,7 +853,7 @@ export default function SecurityOffice({
                         ))}
                       </select>
                     )}
-                    <label htmlFor="so-key">API key</label>
+                    <label htmlFor="so-key">API key {providerNeedsKey ? "" : "(optional for local providers)"}</label>
                     <input
                       id="so-key"
                       type="password"
@@ -866,7 +861,7 @@ export default function SecurityOffice({
                       value={ai.apiKey}
                       onChange={(e) => setAI({ ...ai, apiKey: e.target.value })}
                       disabled={running || starting}
-                      placeholder="Your API key"
+                      placeholder={providerNeedsKey ? "Your API key" : "Optional for local server"}
                     />
                     <p>
                       Up to 12 model calls. Redacted evidence excerpts go to
@@ -907,7 +902,7 @@ export default function SecurityOffice({
                       starting ||
                       !authorized ||
                       (!repoUrl.trim() && !siteUrl.trim()) ||
-                      (useAI && !ai.apiKey.trim())
+                      (useAI && providerNeedsKey && !ai.apiKey.trim())
                     }
                   >
                     {starting ? (

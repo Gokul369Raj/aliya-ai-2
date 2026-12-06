@@ -1,4 +1,4 @@
-const { getDefaultModel } = require("./model-catalog");
+const { getDefaultModel, getProviderBaseUrl, providerRequiresApiKey } = require("./model-catalog");
 const { redact } = require("./security-checks");
 const BASES = {
   openai: "https://api.openai.com/v1",
@@ -9,9 +9,16 @@ const BASES = {
   groq: "https://api.groq.com/openai/v1",
   perplexity: "https://api.perplexity.ai",
   freemodel: "https://freemodel.in/v1",
+  together: "https://api.together.xyz/v1",
+  fireworks: "https://api.fireworks.ai/inference/v1",
+  cerebras: "https://api.cerebras.ai/v1",
+  deepinfra: "https://api.deepinfra.com/v1/openai",
+  huggingface: "https://router.huggingface.co/v1",
+  ollama: "http://localhost:11434/v1",
+  lmstudio: "http://localhost:1234/v1",
 };
 function validateAI(ai) {
-  if (!ai || (!ai.apiKey && ai.provider !== "custom")) return null;
+  if (!ai || (!ai.apiKey && providerRequiresApiKey(ai.provider))) return null;
   if (![...Object.keys(BASES), "anthropic", "gemini", "custom"].includes(ai.provider))
     throw new Error("Choose a supported AI provider for Security Office.");
   if (ai.provider === "custom" && !String(ai.model || "").trim())
@@ -70,8 +77,8 @@ async function reviewWithAI(agent, context, ai, signal) {
       ],
     };
   } else {
-    endpoint = `${BASES[ai.provider]}/chat/completions`;
-    headers.Authorization = `Bearer ${ai.apiKey}`;
+    endpoint = `${BASES[ai.provider] || getProviderBaseUrl(ai.provider)}/chat/completions`;
+    if (ai.apiKey) headers.Authorization = `Bearer ${ai.apiKey}`;
     body = {
       model: ai.model,
       max_tokens: 1500,

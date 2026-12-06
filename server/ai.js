@@ -11,7 +11,7 @@
 const fs = require('fs/promises');
 const path = require('path');
 
-const { getDefaultModel } = require('./model-catalog');
+const { getDefaultModel, getProviderBaseUrl } = require('./model-catalog');
 const { getRepo, getSearchIndex, setSearchIndex } = require('./store');
 const { buildSearchIndex } = require('./search-index');
 const { buildEnhancedPrompt } = require('./ai-context');
@@ -21,6 +21,33 @@ const { detectQuestionType, calculateOutputTokens } = require('./token-manager')
 // the in-memory RAG index. Without it the model loses all retrieved files and
 // verbatim code evidence. Rebuild it once per session from the local clone.
 const MAX_INDEXABLE_FILE_BYTES = 400_000;
+
+// All providers in this map implement the OpenAI chat-completions contract.
+// Keeping the transport in one adapter means new gateways only need a catalog
+// entry and a documented base URL; prompt, streaming and error handling stay
+// identical across providers.
+const OPENAI_COMPATIBLE_PROVIDERS = Object.freeze({
+  openrouter: 'OpenRouter',
+  xai: 'xAI',
+  deepseek: 'DeepSeek',
+  mistral: 'Mistral',
+  groq: 'Groq',
+  perplexity: 'Perplexity',
+  freemodel: 'FreeModel',
+  together: 'Together AI',
+  fireworks: 'Fireworks AI',
+  cerebras: 'Cerebras',
+  deepinfra: 'DeepInfra',
+  huggingface: 'Hugging Face',
+  ollama: 'Ollama',
+  lmstudio: 'LM Studio',
+});
+
+function compatibleProviderArgs(provider, shared) {
+  const baseUrl = getProviderBaseUrl(provider);
+  if (!baseUrl) return null;
+  return { ...shared, baseUrl, providerLabel: OPENAI_COMPATIBLE_PROVIDERS[provider] || provider };
+}
 
 async function resolveSearchIndex(repoRecord) {
   const repoId = repoRecord?.repoId;
@@ -113,6 +140,7 @@ function buildLegacyPrompt({ repoRecord, question, selectedPath, focusedNodeIds 
     'Hard scope: answer only about the currently opened/analyzed repository and supplied context. Refuse unrelated/general questions in one short sentence.',
     'Do not invent files, flows, endpoints, metrics, diagrams, dependencies, or PDF/report facts.',
     'If context is insufficient, say "Unable to Verify" or "Not Detected" instead of guessing.',
+    'Explain in simple language like a senior developer teaching a teammate: conclusion first, then exact evidence, why it matters, a safe fix, and how to verify it. For code issues, label each claim confirmed, likely, or unable to verify; never call a warning an actual vulnerability without evidence.',
     wantsDetail
       ? 'Answer length mode: user asked for more detail. Explain clearly, but stay scoped to the repository and avoid filler.'
       : 'Answer length mode: short by default. Use 2-5 bullets or 90 words max. Do not expand unless the user explicitly asks.',
@@ -300,6 +328,21 @@ async function askRepository({
         'X-Title': 'Aliya AI',
       },
       maxTokens: outputTokens,
+    });
+  }
+
+  if (OPENAI_COMPATIBLE_PROVIDERS[resolvedProvider]) {
+    const compatible = compatibleProviderArgs(resolvedProvider, {
+      apiKey,
+      model: resolvedModel,
+      prompt,
+      maxTokens: outputTokens,
+    });
+    return callOpenAICompatible({
+      ...compatible,
+      ...(resolvedProvider === 'openrouter' ? {
+        extraHeaders: { 'HTTP-Referer': 'http://localhost', 'X-Title': 'Aliya AI' },
+      } : {}),
     });
   }
 
@@ -583,6 +626,14 @@ async function streamRepositoryAnswer({
       baseUrl: 'https://openrouter.ai/api/v1',
       providerLabel: 'OpenRouter',
       extraHeaders: { 'HTTP-Referer': 'https://aliya.ai', 'X-Title': 'Aliya AI' },
+    });
+  }
+  if (OPENAI_COMPATIBLE_PROVIDERS[resolvedProvider]) {
+    return streamOpenAICompatible({
+      ...compatibleProviderArgs(resolvedProvider, shared),
+      ...(resolvedProvider === 'openrouter'
+        ? { extraHeaders: { 'HTTP-Referer': 'https://aliya.ai', 'X-Title': 'Aliya AI' } }
+        : {}),
     });
   }
   if (resolvedProvider === 'deepseek') {

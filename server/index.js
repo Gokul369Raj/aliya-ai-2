@@ -8,7 +8,7 @@ const express = require('express');
 const { askRepository, resolveSearchIndex } = require('./ai');
 const { buildActionPrompt } = require('./action-prompts');
 const { CLIENT_DIST, MAX_FILE_RESPONSE_BYTES } = require('./constants');
-const { discoverProviderModels, getModelCatalog } = require('./model-catalog');
+const { discoverProviderModels, getModelCatalog, providerRequiresApiKey } = require('./model-catalog');
 const { analyzeRepository, getCommitHistory, getRunFlow, refreshArchitecture } = require('./repo-analyzer');
 const {
   completeJob,
@@ -188,8 +188,8 @@ app.get('/api/ai/catalog', (req, res) => {
 
 app.post('/api/ai/models', async (req, res) => {
   const { provider, apiKey } = req.body || {};
-  if (!provider || !apiKey) {
-    return res.status(400).json({ error: 'Provider and API key are required.' });
+  if (!provider || (providerRequiresApiKey(provider) && !apiKey)) {
+    return res.status(400).json({ error: providerRequiresApiKey(provider) ? 'Provider and API key are required.' : 'Provider is required.' });
   }
   try {
     const models = await discoverProviderModels(provider, apiKey);
@@ -454,7 +454,7 @@ app.post('/api/ai/ask', async (req, res) => {
     conversationHistory, // NEW: last N messages for follow-up context
   } = req.body || {};
 
-  if (!repoId || !question || (provider !== 'custom' && !apiKey)) {
+  if (!repoId || !question || (providerRequiresApiKey(provider) && !apiKey)) {
     return res.status(400).json({ error: 'Repository, question, and API key are required.' });
   }
 
@@ -501,7 +501,7 @@ app.post('/api/ai/ask/stream', async (req, res) => {
     conversationHistory,
   } = req.body || {};
 
-  if (!repoId || !question || (provider !== 'custom' && !apiKey)) {
+  if (!repoId || !question || (providerRequiresApiKey(provider) && !apiKey)) {
     return res.status(400).json({ error: 'Repository, question, and API key are required.' });
   }
 

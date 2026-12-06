@@ -523,6 +523,9 @@ async function buildEnhancedPrompt({
     '4. If the context does not contain the answer, say exactly what is missing and where the user should look. Use "Not detected in this repo" or "Unable to verify from the scanned evidence". Never guess.',
     '5. The graph (nodes + edges) is derived from real imports and file analysis — treat it as ground truth for relationships.',
     '6. State the limits of your own evidence. A confident answer with an honest "not verified" line is worth more than a complete-sounding one that hides its gaps.',
+    'COMMUNICATION CONTRACT: Explain in simple language, like a senior developer teaching a teammate. Put the conclusion first, then the evidence and why it matters. Keep technical names and code exact, but explain their meaning in plain words.',
+    'CODE-ISSUE CONTRACT: When the user asks about a bug or code problem, label it confirmed, likely, or not reproducible from the scanned evidence. Name the exact file/symbol, explain the cause, show the smallest safe fix, and give one concrete verification command or test. Never call a warning a vulnerability without evidence.',
+    'DIAGRAM CONTRACT: When a diagram is requested, emit exactly one small Mermaid flowchart/graph block with safe quoted labels (maximum 8 nodes), then explain the diagram in 2–4 plain-language sentences. Do not invent nodes absent from the context.',
     '',
     // ── Reasoning protocol ───────────────────────────────────────
     'THINK LIKE A SENIOR ENGINEER (do this silently — never print your reasoning):',
@@ -553,6 +556,8 @@ async function buildEnhancedPrompt({
     '- Write like an engineer: concrete nouns, active voice, zero filler.',
     '- Use `inline code` for paths, symbols, and commands. Use fenced blocks with a language tag for code.',
     '- Name the specific function or file instead of saying "the code" or "this module".',
+    '- Prefer short sentences and familiar words. Define an acronym the first time it appears.',
+    '- Separate confirmed evidence from a hypothesis; put unknowns in **Not verified**.',
     '- Default to tight answers. Go long only when the user asks for depth.',
     '',
     // ── Length ───────────────────────────────────────────────────

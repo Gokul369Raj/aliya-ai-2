@@ -83,6 +83,36 @@ const FALLBACK_MODEL_CATALOG = {
       { id: 'glm-5.3-flash', label: 'GLM 5.3 Flash' },
     ],
   },
+  together: {
+    label: 'Together AI', supportsCustomModel: true, remoteCatalog: true,
+    models: [{ id: 'meta-llama/Llama-3.3-70B-Instruct-Turbo', label: 'Llama 3.3 70B Turbo', recommended: true }],
+  },
+  fireworks: {
+    label: 'Fireworks AI', supportsCustomModel: true, remoteCatalog: true,
+    models: [{ id: 'accounts/fireworks/models/llama-v3p1-70b-instruct', label: 'Llama 3.1 70B Instruct', recommended: true }],
+  },
+  cerebras: {
+    label: 'Cerebras', supportsCustomModel: true, remoteCatalog: true,
+    models: [{ id: 'llama-3.3-70b', label: 'Llama 3.3 70B', recommended: true }],
+  },
+  deepinfra: {
+    label: 'DeepInfra', supportsCustomModel: true, remoteCatalog: true,
+    models: [{ id: 'meta-llama/Meta-Llama-3.1-70B-Instruct', label: 'Llama 3.1 70B Instruct', recommended: true }],
+  },
+  huggingface: {
+    label: 'Hugging Face Inference', supportsCustomModel: true, remoteCatalog: true,
+    models: [{ id: 'meta-llama/Llama-3.1-8B-Instruct', label: 'Llama 3.1 8B Instruct', recommended: true }],
+  },
+  ollama: {
+    label: 'Ollama (local)', supportsCustomModel: true, remoteCatalog: true,
+    optionalApiKey: true,
+    models: [{ id: 'llama3.2', label: 'Llama 3.2 (local)', recommended: true }],
+  },
+  lmstudio: {
+    label: 'LM Studio (local)', supportsCustomModel: true, remoteCatalog: true,
+    optionalApiKey: true,
+    models: [{ id: 'local-model', label: 'Loaded LM Studio model', recommended: true }],
+  },
   anthropic: {
     label: 'Anthropic Claude',
     supportsCustomModel: true,
@@ -173,8 +203,8 @@ const Logo = ({ large = false }) => (
 );
 
 function cleanDiagramLabel(value = '') {
-  // Handle S1["label"] format from Mermaid
-  const labelMatch = String(value).match(/^\s*[A-Za-z0-9_]+\s*\["(.+?)"\]/)
+  // Handle the common Mermaid node forms: A["label"], A("label"), A{"label"}.
+  const labelMatch = String(value).match(/^\s*[A-Za-z0-9_]+\s*(?:\[|\(|\{)\s*["']?(.+?)["']?\s*(?:\]|\)|\})\s*;?$/)
   if (labelMatch) return labelMatch[1].trim().slice(0, 42) || 'Step'
 
   return String(value)
@@ -189,14 +219,19 @@ function cleanDiagramLabel(value = '') {
 function parseMermaidFlow(code = '') {
   return code
     .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.includes('-->'))
+    .map((line) => line.replace(/%%.*$/, '').trim())
+    .filter((line) => line && !/^(graph|flowchart|subgraph|end)\b/i.test(line))
     .slice(0, 8) // Show up to 8 edges
     .map((line) => {
-      const [source, target] = line.split(/-->|---/).map(cleanDiagramLabel)
+      // Mermaid supports -->, ==> and dotted arrows; labels between the dashes
+      // are presentation-only and intentionally omitted from the compact view.
+      const match = line.match(/^(.+?)\s*(?:-\.->|==>|--[^>]*-->|-->)\s*(.+?)\s*;?$/)
+      if (!match) return null
+      const source = cleanDiagramLabel(match[1])
+      const target = cleanDiagramLabel(match[2])
       return { source, target }
     })
-    .filter((edge) => edge.source && edge.target)
+    .filter((edge) => edge?.source && edge?.target)
 }
 
 function DiagramBlock({ code }) {
@@ -2201,6 +2236,11 @@ function App() {
               {activeProvider === 'custom' && (
                 <p className="settings-help">
                   Custom endpoint uses <code>ALIYA_CUSTOM_BASE_URL</code> on the server (default: local Ollama at <code>http://localhost:11434/v1</code>). An API key is optional.
+                </p>
+              )}
+              {(activeProvider === 'ollama' || activeProvider === 'lmstudio') && (
+                <p className="settings-help">
+                  This is a local OpenAI-compatible server. Start Ollama or LM Studio, load a model, then select it above; no API key is required.
                 </p>
               )}
             </div>

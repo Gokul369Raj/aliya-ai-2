@@ -3,6 +3,7 @@ const MODEL_CATALOG = {
     label: 'OpenAI',
     docsUrl: 'https://platform.openai.com/docs/models',
     supportsCustomModel: true,
+    remoteCatalog: true,
     models: [
       { id: 'gpt-4.1', label: 'GPT-4.1', recommended: true },
       { id: 'gpt-4.1-mini', label: 'GPT-4.1 Mini' },
@@ -25,6 +26,7 @@ const MODEL_CATALOG = {
     label: 'OpenRouter (All Models)',
     docsUrl: 'https://openrouter.ai/models',
     supportsCustomModel: true,
+    remoteCatalog: true,
     models: [
       { id: 'openai/gpt-4.1', label: 'OpenAI GPT-4.1', recommended: true },
       { id: 'openai/gpt-4.1-mini', label: 'OpenAI GPT-4.1 Mini' },
@@ -52,6 +54,90 @@ const MODEL_CATALOG = {
       { id: 'glm-5.3-flash', label: 'GLM 5.3 Flash' },
     ],
   },
+  together: {
+    label: 'Together AI',
+    docsUrl: 'https://docs.together.ai/docs/openai-api-compatibility',
+    baseUrl: 'https://api.together.xyz/v1',
+    supportsCustomModel: true,
+    remoteCatalog: true,
+    models: [
+      { id: 'meta-llama/Llama-3.3-70B-Instruct-Turbo', label: 'Llama 3.3 70B Turbo', recommended: true },
+      { id: 'Qwen/Qwen2.5-72B-Instruct-Turbo', label: 'Qwen 2.5 72B Turbo' },
+      { id: 'deepseek-ai/DeepSeek-V3', label: 'DeepSeek V3' },
+    ],
+  },
+  fireworks: {
+    label: 'Fireworks AI',
+    docsUrl: 'https://docs.fireworks.ai/guides/querying-text-models',
+    baseUrl: 'https://api.fireworks.ai/inference/v1',
+    supportsCustomModel: true,
+    remoteCatalog: true,
+    models: [
+      { id: 'accounts/fireworks/models/llama-v3p1-70b-instruct', label: 'Llama 3.1 70B Instruct', recommended: true },
+      { id: 'accounts/fireworks/models/deepseek-v3p1', label: 'DeepSeek V3.1' },
+      { id: 'accounts/fireworks/models/qwen3-235b-a22b', label: 'Qwen3 235B' },
+    ],
+  },
+  cerebras: {
+    label: 'Cerebras',
+    docsUrl: 'https://inference-docs.cerebras.ai/api-reference/chat-completions',
+    baseUrl: 'https://api.cerebras.ai/v1',
+    supportsCustomModel: true,
+    remoteCatalog: true,
+    models: [
+      { id: 'llama-3.3-70b', label: 'Llama 3.3 70B', recommended: true },
+      { id: 'qwen-3-32b', label: 'Qwen 3 32B' },
+      { id: 'llama3.1-8b', label: 'Llama 3.1 8B' },
+    ],
+  },
+  deepinfra: {
+    label: 'DeepInfra',
+    docsUrl: 'https://deepinfra.com/docs/inference/overview',
+    baseUrl: 'https://api.deepinfra.com/v1/openai',
+    supportsCustomModel: true,
+    remoteCatalog: true,
+    models: [
+      { id: 'meta-llama/Meta-Llama-3.1-70B-Instruct', label: 'Llama 3.1 70B Instruct', recommended: true },
+      { id: 'Qwen/Qwen3-235B-A22B-Instruct-2507', label: 'Qwen3 235B Instruct' },
+      { id: 'deepseek-ai/DeepSeek-V3.1', label: 'DeepSeek V3.1' },
+    ],
+  },
+  huggingface: {
+    label: 'Hugging Face Inference',
+    docsUrl: 'https://huggingface.co/docs/huggingface.js/guides/providers',
+    baseUrl: 'https://router.huggingface.co/v1',
+    supportsCustomModel: true,
+    remoteCatalog: true,
+    models: [
+      { id: 'meta-llama/Llama-3.1-8B-Instruct', label: 'Llama 3.1 8B Instruct', recommended: true },
+      { id: 'Qwen/Qwen2.5-72B-Instruct', label: 'Qwen 2.5 72B Instruct' },
+      { id: 'deepseek-ai/DeepSeek-R1', label: 'DeepSeek R1' },
+    ],
+  },
+  ollama: {
+    label: 'Ollama (local)',
+    docsUrl: 'https://docs.ollama.com/api/openai-compatibility',
+    baseUrl: 'http://localhost:11434/v1',
+    supportsCustomModel: true,
+    remoteCatalog: true,
+    optionalApiKey: true,
+    models: [
+      { id: 'llama3.2', label: 'Llama 3.2 (local)', recommended: true },
+      { id: 'qwen2.5-coder', label: 'Qwen 2.5 Coder (local)' },
+      { id: 'deepseek-r1', label: 'DeepSeek R1 (local)' },
+    ],
+  },
+  lmstudio: {
+    label: 'LM Studio (local)',
+    docsUrl: 'https://lmstudio.ai/docs/app/api/endpoints/openai',
+    baseUrl: 'http://localhost:1234/v1',
+    supportsCustomModel: true,
+    remoteCatalog: true,
+    optionalApiKey: true,
+    models: [
+      { id: 'local-model', label: 'Loaded LM Studio model', recommended: true },
+    ],
+  },
   anthropic: {
     label: 'Anthropic Claude',
     docsUrl: 'https://platform.claude.com/docs/en/about-claude/models/overview',
@@ -66,6 +152,7 @@ const MODEL_CATALOG = {
     label: 'xAI Grok',
     docsUrl: 'https://docs.x.ai/docs/models',
     supportsCustomModel: true,
+    remoteCatalog: true,
     models: [
       { id: 'grok-4.3', label: 'Grok 4.3', recommended: true },
       { id: 'grok-build-0.1', label: 'Grok Build 0.1' },
@@ -75,6 +162,7 @@ const MODEL_CATALOG = {
     label: 'DeepSeek',
     docsUrl: 'https://api-docs.deepseek.com/quick_start/pricing',
     supportsCustomModel: true,
+    remoteCatalog: true,
     models: [
       { id: 'deepseek-flash', label: 'DeepSeek Flash', recommended: true },
       { id: 'deepseek-chat', label: 'DeepSeek Chat' },
@@ -85,6 +173,7 @@ const MODEL_CATALOG = {
     label: 'Mistral AI',
     docsUrl: 'https://docs.mistral.ai/models/overview',
     supportsCustomModel: true,
+    remoteCatalog: true,
     models: [
       { id: 'mistral-medium-latest', label: 'Mistral Medium (latest)', recommended: true },
       { id: 'mistral-small-latest', label: 'Mistral Small (latest)' },
@@ -96,6 +185,7 @@ const MODEL_CATALOG = {
     label: 'Groq',
     docsUrl: 'https://console.groq.com/docs/models',
     supportsCustomModel: true,
+    remoteCatalog: true,
     models: [
       { id: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B Versatile', recommended: true },
       { id: 'llama-3.1-8b-instant', label: 'Llama 3.1 8B Instant' },
@@ -107,6 +197,7 @@ const MODEL_CATALOG = {
     label: 'Perplexity Sonar',
     docsUrl: 'https://docs.perplexity.ai/docs/sonar/models',
     supportsCustomModel: true,
+    remoteCatalog: true,
     models: [
       { id: 'sonar-pro', label: 'Sonar Pro', recommended: true },
       { id: 'sonar', label: 'Sonar' },
@@ -137,20 +228,31 @@ const DISCOVERY_BASE_URLS = Object.freeze({
   openai: 'https://api.openai.com/v1',
   openrouter: 'https://openrouter.ai/api/v1',
   xai: 'https://api.x.ai/v1',
-  deepseek: 'https://api.deepseek.com',
+  deepseek: 'https://api.deepseek.com/v1',
   mistral: 'https://api.mistral.ai/v1',
   groq: 'https://api.groq.com/openai/v1',
   perplexity: 'https://api.perplexity.ai',
   freemodel: 'https://freemodel.in/v1',
+  together: 'https://api.together.xyz/v1',
+  fireworks: 'https://api.fireworks.ai/inference/v1',
+  cerebras: 'https://api.cerebras.ai/v1',
+  deepinfra: 'https://api.deepinfra.com/v1/openai',
+  huggingface: 'https://router.huggingface.co/v1',
+  ollama: 'http://localhost:11434/v1',
+  lmstudio: 'http://localhost:1234/v1',
 });
 
 async function discoverProviderModels(provider, apiKey) {
   const baseUrl = DISCOVERY_BASE_URLS[provider];
   if (!baseUrl) throw new Error('This provider does not expose a compatible model catalog.');
-  if (typeof apiKey !== 'string' || !apiKey.trim()) throw new Error('API key is required to load models.');
+  const optionalApiKey = MODEL_CATALOG[provider]?.optionalApiKey;
+  if (!optionalApiKey && (typeof apiKey !== 'string' || !apiKey.trim())) throw new Error('API key is required to load models.');
+
+  const headers = {};
+  if (typeof apiKey === 'string' && apiKey.trim()) headers.Authorization = `Bearer ${apiKey.trim()}`;
 
   const response = await fetch(`${baseUrl}/models`, {
-    headers: { Authorization: `Bearer ${apiKey.trim()}` },
+    headers,
     signal: AbortSignal.timeout(10000),
   });
   const payload = await response.json().catch(() => null);
@@ -175,4 +277,10 @@ module.exports = {
   discoverProviderModels,
   getDefaultModel,
   getModelCatalog,
+  getProviderBaseUrl(provider) {
+    return MODEL_CATALOG[provider]?.baseUrl || DISCOVERY_BASE_URLS[provider] || '';
+  },
+  providerRequiresApiKey(provider) {
+    return !MODEL_CATALOG[provider]?.optionalApiKey && provider !== 'custom';
+  },
 };

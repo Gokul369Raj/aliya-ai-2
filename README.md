@@ -313,8 +313,10 @@ calls, npm manifest hygiene, security headers and HTTP error responses.
 With **Enable AI team review**, the nine specialists each make an independent
 provider request; Lens, Memo and Atlas follow with their own requests. There are
 up to 12 calls per mission. Supported adapters: OpenAI, Anthropic, Gemini,
-OpenRouter, FreeModel, xAI, DeepSeek, Mistral, Groq and Perplexity, plus any local or hosted
-OpenAI-compatible endpoint configured as **Custom**. OpenRouter is the broadest
+OpenRouter, FreeModel, xAI, DeepSeek, Mistral, Groq, Perplexity, Together AI, Fireworks AI,
+Cerebras, DeepInfra and Hugging Face, plus local Ollama and LM Studio. All of these use the
+same OpenAI-compatible adapter, so model lists are loaded from each provider's `/models`
+endpoint when available. OpenRouter is the broadest
 option when you need a model that is not in the short picker: enter its
 `author/model` ID as a custom model. FreeModel can load the key-scoped model list
 from its `/v1/models` endpoint after the key is entered. Direct-provider catalogs are intentionally
@@ -324,11 +326,11 @@ selected provider. API keys from the Security Office panel are held in memory
 and are never included in scan reports. The application's existing saved chat
 configuration may prefill the panel.
 
-For the main repository chat, choose **Custom / local OpenAI-compatible** to use a
-local server such as Ollama. Set `ALIYA_CUSTOM_BASE_URL` before starting Aliya
-(the default is `http://localhost:11434/v1`) and enter the model name exposed by
-that server. Local endpoints may omit an API key; hosted providers still require
-their own key. Provider failures are reported with the provider response and the
+For the main repository chat, choose **Ollama (local)** or **LM Studio (local)** and enter
+the model loaded by that server; both can work without an API key. **Custom / local
+OpenAI-compatible** remains available for another self-hosted gateway through
+`ALIYA_CUSTOM_BASE_URL` (default `http://localhost:11434/v1`). Hosted providers still
+require their own key. Provider failures are reported with the provider response and the
 buffered request path remains available when streaming is unavailable.
 
 A matched source line proves that the line exists, **not that an exploit exists**.
