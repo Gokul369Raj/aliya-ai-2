@@ -595,6 +595,37 @@ function buildFollowUps(analysis, messages) {
 
 function App() {
   const [showSecurityOffice, setShowSecurityOffice] = useState(() => window.location.hash === '#security-office')
+  const [landingPortraitFrame, setLandingPortraitFrame] = useState(0)
+
+  useEffect(() => {
+    // Preload every pose so a frame change is an instant, clean swap. A
+    // crossfade makes the pixel edges overlap and reads as tearing at this
+    // scale, so the character changes pose only after the next frame is ready.
+    LANDING_PORTRAIT_FRAMES.forEach((src) => {
+      const image = new Image()
+      image.src = src
+    })
+
+    const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const advanceFrame = () => {
+      if (motionQuery.matches) {
+        setLandingPortraitFrame(0)
+        return
+      }
+      setLandingPortraitFrame((current) => (current + 1) % LANDING_PORTRAIT_FRAMES.length)
+    }
+    const timer = window.setInterval(advanceFrame, 2600)
+    const handleMotionPreference = () => {
+      if (motionQuery.matches) setLandingPortraitFrame(0)
+    }
+    motionQuery.addEventListener?.('change', handleMotionPreference)
+
+    return () => {
+      window.clearInterval(timer)
+      motionQuery.removeEventListener?.('change', handleMotionPreference)
+    }
+  }, [])
+
   useEffect(() => {
     const update = () => setShowSecurityOffice(window.location.hash === '#security-office')
     window.addEventListener('hashchange', update)
@@ -1412,25 +1443,16 @@ function App() {
             </div>
 
             <aside className="tv-portrait-stage" aria-label="Aliya AI pixel assistant">
-              <div
-                className="tv-portrait-animation"
-                role="img"
-                aria-label="Animated pixel-art portrait of Aliya AI"
-              >
-                {LANDING_PORTRAIT_FRAMES.map((src, index) => (
-                  <img
-                    key={src}
-                    className="tv-portrait-frame"
-                    src={src}
-                    alt=""
-                    aria-hidden="true"
-                    width="1254"
-                    height="1254"
-                    loading={index === 0 ? 'eager' : 'lazy'}
-                    decoding="async"
-                    style={{ '--frame-index': index }}
-                  />
-                ))}
+              <div className="tv-portrait-animation" role="img" aria-label="Animated pixel-art portrait of Aliya AI">
+                <img
+                  className="tv-portrait"
+                  src={LANDING_PORTRAIT_FRAMES[landingPortraitFrame]}
+                  alt="Pixel-art portrait of Aliya AI wearing glasses and a red scarf"
+                  width="1254"
+                  height="1254"
+                  fetchPriority="high"
+                  decoding="async"
+                />
               </div>
             </aside>
 

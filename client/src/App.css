@@ -56,7 +56,6 @@
   --sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   --display: 'Space Grotesk', 'Outfit', var(--sans);
 }
-
 .aliya-mascot-canvas {
   position: relative;
   width: 100%;
@@ -7444,38 +7443,35 @@ button.graph-control-btn[title="Focus Selected"] {
 }
 
 .tv-portrait-animation {
-  position: relative;
   width: 100%;
   aspect-ratio: 1;
   animation: tvPortraitFloat 6s ease-in-out infinite;
 }
 
-.tv-portrait-frame {
-  position: absolute;
-  inset: 0;
+.tv-portrait {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
-  opacity: 0;
-  animation: tvPortraitFrame 16s ease-in-out infinite;
-  animation-delay: calc(var(--frame-index) * -4s);
 }
 
-.tv-portrait-frame:first-child {
-  opacity: 1;
-}
-
-@keyframes tvPortraitFrame {
-  0%, 20% { opacity: 1; }
-  25%, 100% { opacity: 0; }
+/* Pose changes are intentionally discrete: crossfading two pixel-art frames
+   creates a double-exposed edge that looks like a broken image. */
+.tv-portrait-animation {
+  overflow: hidden;
 }
 
 @keyframes tvPortraitFloat {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-5px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tv-portrait-animation {
+    animation: none;
+  }
 }
 
 @media (max-width: 760px) {
@@ -7504,14 +7500,4 @@ button.graph-control-btn[title="Focus Selected"] {
   .tv-hero-copy {
     grid-row: 2;
   }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tv-portrait-animation,
-  .tv-portrait-frame {
-    animation: none;
-  }
-
-  .tv-portrait-frame:first-child { opacity: 1; }
-  .tv-portrait-frame:not(:first-child) { opacity: 0; }
 }
