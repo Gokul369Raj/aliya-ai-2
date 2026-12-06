@@ -1301,10 +1301,6 @@ function App() {
             <span className="tv-nav-tag">Code intelligence</span>
             <div className="tv-nav-actions">
               <button className="tv-nav-cta" onClick={openSecurityOffice}><ShieldCheck size={15} />Security Office</button>
-              <span className="tv-nav-status">
-                <i aria-hidden="true" />
-                Local-first
-              </span>
               <button
                 type="button"
                 className="tv-nav-cta"
@@ -1400,7 +1396,7 @@ function App() {
                 <ul className="tv-benefits">
                   <li><Network size={15} /><span>Architecture graph</span></li>
                   <li><Zap size={15} /><span>Short repo answers</span></li>
-                  <li><ShieldCheck size={15} /><span>Local-first scan</span></li>
+                  <li><ShieldCheck size={15} /><span>Evidence-ready reports</span></li>
                 </ul>
               )}
             </div>
@@ -1417,10 +1413,6 @@ function App() {
                   height="1254"
                   fetchPriority="high"
                 />
-                <div className="tv-portrait-caption">
-                  <span className="tv-portrait-status" aria-hidden="true" />
-                  <span>Aliya / ready to scan</span>
-                </div>
               </div>
             </aside>
           </div>

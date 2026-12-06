@@ -7452,7 +7452,7 @@ button.graph-control-btn[title="Focus Selected"] {
   aspect-ratio: 1;
   border: 2px solid var(--tv-ink);
   background-color: var(--tv-cream);
-  box-shadow: 14px 14px 0 var(--tv-green);
+  box-shadow: 14px 14px 0 var(--tv-ink);
 }
 
 .tv-portrait-card::before {
@@ -7526,32 +7526,6 @@ button.graph-control-btn[title="Focus Selected"] {
   52% { opacity: 0.78; transform: translateX(-15px) rotate(23deg) scaleX(-1.08); }
 }
 
-.tv-portrait-caption {
-  position: absolute;
-  right: 14px;
-  bottom: 14px;
-  z-index: 3;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  background: rgba(5, 3, 8, 0.78);
-  color: #fff;
-  font-family: var(--tv-mono);
-  font-size: 9px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.tv-portrait-status {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--tv-green);
-  box-shadow: 0 0 0 3px rgba(27, 217, 68, 0.18);
-}
-
 @media (max-width: 900px) {
   .tv-hero-inner {
     grid-template-columns: minmax(0, 1fr) minmax(250px, 330px);
@@ -7559,7 +7533,7 @@ button.graph-control-btn[title="Focus Selected"] {
   }
 
   .tv-portrait-card {
-    box-shadow: 9px 9px 0 var(--tv-green);
+    box-shadow: 9px 9px 0 var(--tv-ink);
   }
 }
 
