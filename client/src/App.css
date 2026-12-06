@@ -7393,3 +7393,208 @@ button.graph-control-btn[title="Focus Selected"] {
 .nav-actions {
   margin-left: auto;
 }
+
+/* ── Pixel assistant hero --------------------------------------------------
+   The portrait is intentionally kept on the ink-black card so the source
+   pixel art stays crisp. Wind lines are decorative motion around the hair,
+   rather than a filter that would blur or resample the artwork. */
+.tv-hero-inner {
+  max-width: 1240px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 430px);
+  align-items: center;
+  gap: clamp(40px, 7vw, 108px);
+  text-align: left;
+}
+
+/* The portrait makes the hero taller than a short laptop viewport. Start it
+   below the sticky nav instead of vertically centering it into the nav, and
+   let the page scroll naturally when the content cannot fit in one screen. */
+.tv-hero {
+  align-items: flex-start;
+}
+
+.tv-landing {
+  overflow-y: auto;
+}
+
+.tv-hero-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 24px;
+}
+
+.tv-hero-copy .tv-lede {
+  max-width: 620px;
+}
+
+.tv-hero-copy .tv-cta {
+  align-items: flex-start;
+}
+
+.tv-hero-copy .tv-benefits {
+  justify-content: flex-start;
+}
+
+.tv-portrait-stage {
+  width: min(100%, 430px);
+  justify-self: end;
+  position: relative;
+}
+
+.tv-portrait-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  aspect-ratio: 1;
+  border: 2px solid var(--tv-ink);
+  background-color: var(--tv-cream);
+  box-shadow: 14px 14px 0 var(--tv-green);
+}
+
+.tv-portrait-card::before {
+  content: '';
+  position: absolute;
+  inset: 8% 8% auto;
+  height: 20%;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 0 27%, rgba(255, 210, 63, 0.16) 44%, transparent 64%);
+  mix-blend-mode: screen;
+  transform: translateX(-130%);
+  animation: tvPortraitSheen 7s ease-in-out infinite;
+}
+
+.tv-portrait {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  animation: tvPortraitFloat 5.5s ease-in-out infinite;
+}
+
+.tv-portrait-wind {
+  position: absolute;
+  z-index: 2;
+  width: 26%;
+  height: 8%;
+  border-top: 3px solid var(--tv-pink);
+  border-radius: 50%;
+  opacity: 0.82;
+  pointer-events: none;
+  filter: drop-shadow(0 0 4px rgba(255, 92, 138, 0.42));
+}
+
+.tv-portrait-wind-one {
+  top: 13%;
+  left: 6%;
+  transform: rotate(-17deg);
+  animation: tvWindOne 3.4s ease-in-out infinite;
+}
+
+.tv-portrait-wind-two {
+  top: 22%;
+  right: 4%;
+  width: 22%;
+  border-top-color: var(--tv-yellow);
+  transform: rotate(16deg) scaleX(-1);
+  animation: tvWindTwo 4.2s 0.35s ease-in-out infinite;
+}
+
+@keyframes tvPortraitFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+@keyframes tvPortraitSheen {
+  0%, 44% { transform: translateX(-130%); }
+  66%, 100% { transform: translateX(170%); }
+}
+
+@keyframes tvWindOne {
+  0%, 100% { opacity: 0.28; transform: translateX(0) rotate(-17deg) scaleX(0.8); }
+  48% { opacity: 0.9; transform: translateX(12px) rotate(-10deg) scaleX(1.08); }
+}
+
+@keyframes tvWindTwo {
+  0%, 100% { opacity: 0.22; transform: translateX(0) rotate(16deg) scaleX(-0.8); }
+  52% { opacity: 0.78; transform: translateX(-15px) rotate(23deg) scaleX(-1.08); }
+}
+
+.tv-portrait-caption {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(5, 3, 8, 0.78);
+  color: #fff;
+  font-family: var(--tv-mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.tv-portrait-status {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tv-green);
+  box-shadow: 0 0 0 3px rgba(27, 217, 68, 0.18);
+}
+
+@media (max-width: 900px) {
+  .tv-hero-inner {
+    grid-template-columns: minmax(0, 1fr) minmax(250px, 330px);
+    gap: 34px;
+  }
+
+  .tv-portrait-card {
+    box-shadow: 9px 9px 0 var(--tv-green);
+  }
+}
+
+@media (max-width: 760px) {
+  .tv-hero-inner {
+    grid-template-columns: 1fr;
+    gap: 34px;
+    text-align: center;
+  }
+
+  .tv-hero-copy {
+    align-items: center;
+  }
+
+  .tv-hero-copy .tv-cta,
+  .tv-hero-copy .tv-benefits {
+    align-items: center;
+    justify-content: center;
+  }
+
+  .tv-portrait-stage {
+    width: min(78vw, 330px);
+    justify-self: center;
+    grid-row: 1;
+  }
+
+  .tv-hero-copy {
+    grid-row: 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tv-portrait,
+  .tv-portrait-card::before,
+  .tv-portrait-wind {
+    animation: none;
+  }
+}

@@ -1320,88 +1320,109 @@ function App() {
 
         <main className="tv-hero">
           <div className="tv-hero-inner">
-            <span className="tv-eyebrow">
-              <i aria-hidden="true" />
-              Local scan · nothing leaves your machine
-            </span>
+            <div className="tv-hero-copy">
+              <span className="tv-eyebrow">
+                <i aria-hidden="true" />
+                Local scan · nothing leaves your machine
+              </span>
 
-            <h1 className="tv-headline">
-              Understand a GitHub repo
-              <br />
-              <span className="tv-headline-accent">in minutes.</span>
-            </h1>
+              <h1 className="tv-headline">
+                Understand a GitHub repo
+                <br />
+                <span className="tv-headline-accent">in minutes.</span>
+              </h1>
 
-            <p className="tv-lede">
-              Paste a repository URL. Aliya AI builds a clean architecture graph,
-              repo-only answers, and report-ready evidence without extra setup.
-            </p>
+              <p className="tv-lede">
+                Paste a repository URL. Aliya AI builds a clean architecture graph,
+                repo-only answers, and report-ready evidence without extra setup.
+              </p>
 
-            <div className="tv-cta">
-              {job && job.status !== 'failed' && job.status !== 'completed' ? (
-                <div className="tv-loader" role="status" aria-live="polite">
-                  <div className="tv-loader-head">
-                    <span className="tv-loader-pulse">
-                      <LoaderCircle className="spin" size={20} />
-                    </span>
-                    <div className="tv-loader-copy">
-                      <p className="tv-loader-title">{phaseLabel(job.phase)}</p>
-                      <p className="tv-loader-message">{job.message}</p>
-                    </div>
-                    <strong className="tv-loader-percent">{totalPercent}%</strong>
-                  </div>
-
-                  <div className="tv-progress" aria-label={`Total analysis ${totalPercent}%`}>
-                    <div className="tv-progress-fill" style={{ width: `${totalPercent}%` }} />
-                  </div>
-
-                  <div className="tv-steps">
-                    {ANALYSIS_PHASES.slice(0, -1).map((phase, index) => (
-                      <span
-                        key={phase}
-                        className={`tv-step ${index < currentPhaseIndex ? 'is-complete' : ''} ${phase === job.phase ? 'is-active' : ''}`}
-                      >
-                        {phaseLabel(phase)}
+              <div className="tv-cta">
+                {job && job.status !== 'failed' && job.status !== 'completed' ? (
+                  <div className="tv-loader" role="status" aria-live="polite">
+                    <div className="tv-loader-head">
+                      <span className="tv-loader-pulse">
+                        <LoaderCircle className="spin" size={20} />
                       </span>
-                    ))}
+                      <div className="tv-loader-copy">
+                        <p className="tv-loader-title">{phaseLabel(job.phase)}</p>
+                        <p className="tv-loader-message">{job.message}</p>
+                      </div>
+                      <strong className="tv-loader-percent">{totalPercent}%</strong>
+                    </div>
+
+                    <div className="tv-progress" aria-label={`Total analysis ${totalPercent}%`}>
+                      <div className="tv-progress-fill" style={{ width: `${totalPercent}%` }} />
+                    </div>
+
+                    <div className="tv-steps">
+                      {ANALYSIS_PHASES.slice(0, -1).map((phase, index) => (
+                        <span
+                          key={phase}
+                          className={`tv-step ${index < currentPhaseIndex ? 'is-complete' : ''} ${phase === job.phase ? 'is-active' : ''}`}
+                        >
+                          {phaseLabel(phase)}
+                        </span>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              ) : (
-                <>
-                  <form className="tv-form" onSubmit={handleAnalyze}>
-                    <GitBranch size={18} className="tv-form-icon" />
-                    <input
-                      value={repoUrl}
-                      onChange={(e) => setRepoUrl(e.target.value)}
-                      placeholder="https://github.com/owner/repository"
-                      aria-label="GitHub repository URL"
-                      autoFocus
-                    />
-                    <button
-                      type="submit"
-                      disabled={!repoUrl.trim()}
-                      title="Analyze repository"
-                      aria-label="Analyze repository"
-                    >
-                      <ArrowRight size={18} />
-                    </button>
-                  </form>
-                  <p className="tv-form-note">
-                    <ShieldCheck size={13} />
-                    Public repositories · Local scan · Verified graph
-                  </p>
-                </>
+                ) : (
+                  <>
+                    <form className="tv-form" onSubmit={handleAnalyze}>
+                      <GitBranch size={18} className="tv-form-icon" />
+                      <input
+                        value={repoUrl}
+                        onChange={(e) => setRepoUrl(e.target.value)}
+                        placeholder="https://github.com/owner/repository"
+                        aria-label="GitHub repository URL"
+                        autoFocus
+                      />
+                      <button
+                        type="submit"
+                        disabled={!repoUrl.trim()}
+                        title="Analyze repository"
+                        aria-label="Analyze repository"
+                      >
+                        <ArrowRight size={18} />
+                      </button>
+                    </form>
+                    <p className="tv-form-note">
+                      <ShieldCheck size={13} />
+                      Public repositories · Local scan · Verified graph
+                    </p>
+                  </>
+                )}
+              </div>
+
+              {error && <div className="tv-error">{error}</div>}
+
+              {!job && (
+                <ul className="tv-benefits">
+                  <li><Network size={15} /><span>Architecture graph</span></li>
+                  <li><Zap size={15} /><span>Short repo answers</span></li>
+                  <li><ShieldCheck size={15} /><span>Local-first scan</span></li>
+                </ul>
               )}
             </div>
 
-            {error && <div className="tv-error">{error}</div>}
-
-            {!job && (
-              <ul className="tv-benefits">
-                <li><Network size={15} /><span>Architecture graph</span></li>
-                <li><Zap size={15} /><span>Short repo answers</span></li>
-                <li><ShieldCheck size={15} /><span>Local-first scan</span></li>
-              </ul>
-            )}
+            <aside className="tv-portrait-stage" aria-label="Aliya AI pixel assistant">
+              <div className="tv-portrait-card">
+                <div className="tv-portrait-wind tv-portrait-wind-one" aria-hidden="true" />
+                <div className="tv-portrait-wind tv-portrait-wind-two" aria-hidden="true" />
+                <img
+                  className="tv-portrait"
+                  src="/aliya-portrait.png"
+                  alt="Pixel-art portrait of Aliya AI wearing glasses and a red scarf"
+                  width="1254"
+                  height="1254"
+                  fetchPriority="high"
+                />
+                <div className="tv-portrait-caption">
+                  <span className="tv-portrait-status" aria-hidden="true" />
+                  <span>Aliya / ready to scan</span>
+                </div>
+              </div>
+            </aside>
           </div>
         </main>
 
