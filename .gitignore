@@ -16,4 +16,5 @@ server.log
 
 # Never commit a key
 .env
+.env.security-worker
 .env.*

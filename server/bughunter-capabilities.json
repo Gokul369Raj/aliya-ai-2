@@ -1,0 +1,23 @@
+[
+  {"id":"recon.headers","name":"Security headers and TLS observations","source":"Claude-BugHunter","mode":"passive","enabled":true,"agents":["scout","harbor","relay"],"evidence":["url","status","response-headers"]},
+  {"id":"recon.redirects","name":"Redirect and host-boundary review","source":"Claude-BugHunter","mode":"passive","enabled":true,"agents":["scout","relay"],"evidence":["redirect-chain"]},
+  {"id":"recon.javascript","name":"Linked JavaScript endpoint and secret-shape review","source":"Claude-BugHunter","mode":"passive","enabled":true,"agents":["pixel","vault","nexus"],"evidence":["asset-url","redacted-snippet"]},
+  {"id":"recon.public-disclosure","name":"Public source and configuration exposure review","source":"Claude-BugHunter","mode":"passive","enabled":true,"agents":["ghost","vault"],"evidence":["public-url","redacted-snippet"]},
+  {"id":"recon.cors","name":"CORS and framing policy observation","source":"Claude-BugHunter","mode":"passive","enabled":true,"agents":["relay","harbor"],"evidence":["response-headers"]},
+  {"id":"recon.error-leak","name":"Verbose error and stack-trace observation","source":"Claude-BugHunter","mode":"passive","enabled":true,"agents":["pulse","phantom"],"evidence":["response-status","redacted-body"]},
+  {"id":"repo.secrets","name":"Repository secret-pattern review","source":"Claude-BugHunter","mode":"repository","enabled":true,"agents":["vault"],"evidence":["source-line","redacted-snippet"]},
+  {"id":"repo.dependency-inventory","name":"Dependency and lockfile inventory","source":"Claude-BugHunter","mode":"repository","enabled":true,"agents":["patch","sentinel"],"evidence":["manifest-location"]},
+  {"id":"active.authz","name":"Authorization and IDOR checks","source":"Claude-BugHunter","mode":"active","enabled":false,"requires":"isolated-worker+explicit-authorization","agents":["lock","nexus","oracle"]},
+  {"id":"active.injection","name":"SQLi, XSS, SSRF and template probes","source":"Claude-BugHunter","mode":"active","enabled":false,"requires":"isolated-worker+explicit-authorization","agents":["viper","phantom","oracle"]},
+  {"id":"active.upload","name":"File-upload and deserialization validation","source":"Claude-BugHunter","mode":"laboratory","enabled":false,"requires":"synthetic-lab+isolated-worker","agents":["viper","bugsy","oracle"]},
+  {"id":"active.race","name":"Race, brute-force and rate-limit checks","source":"Claude-BugHunter","mode":"active","enabled":false,"requires":"isolated-worker+request-budget","agents":["bugsy","flash","oracle"]},
+  {"id":"active.rce","name":"Command execution and RCE validation","source":"Claude-BugHunter","mode":"laboratory","enabled":false,"requires":"disposable-lab+emergency-stop","agents":["viper","oracle","patch"]},
+  {"id":"active.bruteforce-rate-limit","name":"Brute-force and rate-limit testing","source":"Claude-BugHunter","mode":"active","enabled":false,"requires":"synthetic-accounts+request-budget+emergency-stop","agents":["lock","bugsy","oracle"]},
+  {"id":"active.ssrf-metadata","name":"SSRF metadata probe validation","source":"Claude-BugHunter","mode":"laboratory","enabled":false,"requires":"isolated-network+non-production-fixture","agents":["nexus","viper","oracle"]},
+  {"id":"active.sqli-xss","name":"SQL injection and XSS payload validation","source":"Claude-BugHunter","mode":"laboratory","enabled":false,"requires":"disposable-fixture+non-destructive-payload-policy","agents":["viper","phantom","oracle"]},
+  {"id":"active.file-upload","name":"File upload security probes","source":"Claude-BugHunter","mode":"laboratory","enabled":false,"requires":"synthetic-files+isolated-worker+cleanup","agents":["viper","bugsy","oracle"]},
+  {"id":"active.race-condition","name":"Race-condition request validation","source":"Claude-BugHunter","mode":"laboratory","enabled":false,"requires":"synthetic-fixture+bounded-concurrency","agents":["bugsy","flash","oracle"]},
+  {"id":"active.auth-mfa","name":"Authentication and MFA bypass validation","source":"Claude-BugHunter","mode":"laboratory","enabled":false,"requires":"synthetic-accounts+explicit-authorization","agents":["lock","phantom","oracle"]},
+  {"id":"active.deserialization","name":"Deserialization safety validation","source":"Claude-BugHunter","mode":"laboratory","enabled":false,"requires":"disposable-lab+no-production-secrets","agents":["viper","oracle","patch"]},
+  {"id":"active.http-smuggling","name":"HTTP request-smuggling validation","source":"Claude-BugHunter","mode":"laboratory","enabled":false,"requires":"isolated-proxy-lab+emergency-stop","agents":["nexus","phantom","oracle"]}
+]

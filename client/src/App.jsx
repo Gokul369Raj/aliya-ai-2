@@ -28,6 +28,7 @@ import { PdfReportViewer } from './components/PdfReportViewer'
 import { generateRepositoryPdfReport } from './utils/pdfReport'
 import { buildVisibleGraph, formatBytes, phaseLabel, LANGUAGE_COLORS, LANGUAGE_LABELS, getNodeLanguageLabel, CATEGORY_NODE_COLORS, CATEGORY_LABELS, getNodeCategoryLabel, getNodeCategoryColor } from './graph-utils'
 import './App.css'
+import SecurityOffice from './components/SecurityOffice'
 
 const DEFAULT_CONFIG = {
   provider: 'openai',
@@ -526,6 +527,14 @@ function buildFollowUps(analysis, messages) {
 }
 
 function App() {
+  const [showSecurityOffice, setShowSecurityOffice] = useState(() => window.location.hash === '#security-office')
+  useEffect(() => {
+    const update = () => setShowSecurityOffice(window.location.hash === '#security-office')
+    window.addEventListener('hashchange', update)
+    return () => window.removeEventListener('hashchange', update)
+  }, [])
+  const openSecurityOffice = () => { window.location.hash = 'security-office'; setShowSecurityOffice(true) }
+  const closeSecurityOffice = () => { window.location.hash = ''; setShowSecurityOffice(false) }
   const [repoUrl, setRepoUrl] = useState('')
   const [recentProjects, setRecentProjects] = useState([])
   const [recentState, setRecentState] = useState({ loading: true, openingId: '', deletingId: '' })
@@ -1180,6 +1189,8 @@ function App() {
     setFileState({ loading: false, data: null, error: '' })
   }
 
+  if (showSecurityOffice) return <SecurityOffice onClose={closeSecurityOffice} initialRepo={analysis?.repoUrl || repoUrl} initialConfig={assistantConfig} />
+
   if (!analysis) {
     const totalPercent = displayJobProgress
     const currentPhaseIndex = Math.max(0, ANALYSIS_PHASES.indexOf(job?.phase || 'queued'))
@@ -1193,6 +1204,7 @@ function App() {
             <Logo />
             <span className="tv-nav-tag">Code intelligence</span>
             <div className="tv-nav-actions">
+              <button className="tv-nav-cta" onClick={openSecurityOffice}><ShieldCheck size={15} />Security Office</button>
               <span className="tv-nav-status">
                 <i aria-hidden="true" />
                 Local-first
@@ -1386,6 +1398,7 @@ function App() {
         )}
 
         <div className="nav-actions">
+          <button className="icon-button" onClick={openSecurityOffice}><ShieldCheck size={16} />Security Office</button>
           <button className="icon-button" onClick={() => setShowRecentProjects(true)}>
             <Clock3 size={16} />
             Recent Projects

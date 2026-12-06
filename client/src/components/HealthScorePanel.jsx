@@ -194,7 +194,7 @@ export default function HealthScorePanel({ repoId }) {
 
       {/* Category breakdown */}
       <div className="health-categories">
-        {CATEGORY_META.map(({ key, label, icon: Icon }) => {
+        {CATEGORY_META.map(({ key, label }) => {
           const data = scores[key];
           if (!data) return null;
           const isOpen = expanded === key;

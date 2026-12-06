@@ -1,0 +1,8 @@
+{
+  "name": "aliya-security-worker",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Rootless, allowlisted worker for Aliya Security Office tool jobs",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" }
+}

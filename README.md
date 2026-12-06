@@ -232,6 +232,7 @@ Ad-hoc checks live at the repo root and run directly with Node:
 
 ```bash
 node test-theme-contrast.js --assert               # every colour clears its WCAG floor
+node --test test-security-office.js                 # Security Office safety and orchestration suite
 node test-health-score.js                          # scores are backed by real scanner fields
 node test-chat-markdown.js                         # chat markdown renderer
 node test-store-merge.js                           # projects.json survives concurrent processes
@@ -261,3 +262,154 @@ rules.
 ## License
 
 MIT
+
+## Security Office
+
+Open **Security Office** from the landing page or repository toolbar, or visit
+`http://127.0.0.1:4173/#security-office` during development. The production app
+serves the same feature at `http://localhost:3001/#security-office`.
+
+The office has **12 characters**: Atlas (lead), Scout (surface mapping), Cipher
+(authentication), Nova (injection), Pixel (frontend), Vault (secrets), Patch
+(dependencies), Relay (API boundaries), Harbor (configuration), Pulse
+(reliability), Lens (evidence review), and Memo (reporting). Every character has a
+separate role, personality, palette and pixel avatar. The office uses the existing
+cream/green palette, hard ink borders and square corners described in DESIGN.md.
+
+### Architecture analysis and implementation plan
+
+The existing application is a React/Vite single-page UI backed by Express. Its
+repository graph, architecture analysis, search index and AI chat already have
+separate responsibilities. The office keeps its scans separate from graph jobs:
+opening an assessment does not replace a repository analysis or modify its files.
+
+The implemented flow is:
+
+1. Accept a public GitHub repository and/or public website, with target permission
+   acknowledgement. Atlas dispatches a recorded mission brief.
+2. Collect a fresh shallow Git snapshot and/or a bounded public HTTP response.
+   Record the commit, inspected file count, skipped files and response metadata.
+3. Dispatch nine specialists concurrently. Run concrete source patterns and
+   passive response checks. Optional AI review examines relevant, redacted source
+   excerpts and can propose additional source-grounded leads.
+4. Lens deduplicates and checks evidence availability. AI candidates with invented
+   files, incorrect line numbers or mismatched evidence are discarded.
+5. Memo prepares the report; Atlas assembles the debrief. The office replays real
+   briefing/report events, including the boss arriving and specialists carrying
+   reports to the boss. Animation playback is separate from actual execution state.
+6. Save the assessment locally, support cancellation and restart recovery, and
+   expose searchable/filterable evidence, individual agent reports, mission
+   history, JSON export and Markdown export. Keyboard selection, motion pause and
+   reduced-motion preferences are supported.
+
+### What the checks mean
+
+Without an API key, the office runs **deterministic source checks and passive web
+checks**. These include selected JS/TS authentication and crypto patterns, command
+and SQL sinks, DOM HTML sinks, token storage, credential markers, CORS, redirects,
+request-controlled fetches, TLS/debug settings, empty catches, blocking process
+calls, npm manifest hygiene, security headers and HTTP error responses.
+
+With **Enable AI team review**, the nine specialists each make an independent
+provider request; Lens, Memo and Atlas follow with their own requests. There are
+up to 12 calls per mission. Supported adapters: OpenAI, Anthropic, Gemini,
+OpenRouter, xAI, DeepSeek, Mistral, Groq and Perplexity. Source excerpts and evidence
+are sent to the selected provider. API keys from this panel are held in memory and
+are never included in scan reports. The application's existing saved chat
+configuration may prefill the panel.
+
+A matched source line proves that the line exists, **not that an exploit exists**.
+Static matches and AI suggestions remain `needs-review`; missing headers are
+informational `observed` response properties. Confidence labels distinguish
+`pattern`, `response` and `ai-hypothesis`. No automated result is promoted to a
+confirmed exploit. Partial collection/provider failures remain visible. No matches
+must never be interpreted as a clean bill of health.
+
+Current scope is deliberately explicit: no authenticated browser sessions, runtime
+execution of target code, active exploitation, private repositories, dependency
+CVE/advisory database lookup or automatic patches. Python and other language files
+can be included in bounded AI samples; deterministic rules primarily cover
+JavaScript/TypeScript. Dependency analysis currently describes manifest/lockfile
+hygiene, not a vulnerability audit. Specialist completion means its configured
+checks finished, not that the whole vulnerability class was exhausted.
+
+### Runtime boundaries
+
+- Security API routes are local-only, with Host and Origin checks. Hosted or
+  multi-user operation requires a separate authenticated service boundary.
+- Website collection accepts public HTTP(S) targets on ports 80/443, without
+  URL credentials, query parameters or fragments. It validates DNS, pins the
+  checked IP to the request, revalidates every redirect and refuses redirects to
+  other hosts (except the same host's `www` variant).
+- Website bodies stop at 1 MiB, with 12-second connection/response timeouts,
+  an 8-second DNS deadline and at most three redirects.
+- Git clones time out after two minutes. Target code, hooks, package installs and
+  build scripts are not run. Source collection excludes symlinks/generated folders
+  and is bounded to 1,500 text files, 300 KB per file, 12 MiB total and 15,000
+  directory entries. These are source-reading limits, not clone-size limits.
+- Two missions can run at once. AI requests time out after 45 seconds. Stopping a
+  mission aborts pending work and retains finished evidence.
+- Reports live in `.aliya-ai/security-office/` (or under `ALIYA_STORAGE_ROOT`).
+  Temporary scan checkouts are removed at the end. Interrupted saved missions are
+  labelled on restart. History lists the latest 30 reports; older reports remain
+  on disk. Review notes and evidence should be treated as potentially sensitive.
+
+### Research and skill setup
+
+The four requested repositories were inspected during development. Any local
+`research-repos/` checkouts are optional research material and are not required
+for a fresh clone. Their external runtimes are **not bundled or silently
+executed** by Security Office.
+
+| Reference | Inspected commit | How it informed this implementation |
+| --- | --- | --- |
+| [Strix](https://github.com/usestrix/strix) | `8215c77` | Specialist orchestration, evidence and the distinction between static leads and runtime validation. The actual Strix engine requires its own Docker/LLM setup. |
+| [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) | `d13dcbe` | Keyboard access, readable feedback, responsive layout, motion controls and consistent use of the existing design system. |
+| [Claude BugHunter](https://github.com/elementalsouls/Claude-BugHunter) | `de18e36` | Evidence hygiene, validation gates, conservative severity and explicit unknowns. No attack payload library is executed. |
+| [Claude Mem](https://github.com/thedotmack/claude-mem) | `b188729` | Persistent history and progressive retrieval (list summaries before opening full reports). The implementation uses local JSON storage, not the Claude Mem runtime. |
+
+Eight compatible skills were installed in the local Codex skills directory:
+`ui-ux-pro-max`, `find-security-vulnerabilities-in-code`,
+`application-security-testing`, `triage-validation`, `evidence-hygiene`,
+`hunt-nodejs`, `hunt-dom`, and `mem-search`. Newly installed skills are available
+from the next Codex turn. `mem-search` additionally needs its own memory worker/MCP
+connection before it can search Claude Mem; installing its instructions does not
+install that service. Reference repository code/licenses remain in their clones;
+the new app implementation and SVG artwork are original.
+
+### Verification
+
+Run `node --test test-security-office.js`, `npm run build`, and the existing theme,
+health-score and architecture-risk tests. The dedicated suite exercises source
+line accuracy, secret redaction, URL/IP/redirect isolation, symlink exclusions,
+parallel AI orchestration, evidence rejection, cancellation, history, restart
+recovery and partial failures. AI orchestration tests use a deterministic provider
+stub; a live paid provider requires the user's API key and has not been exercised
+by the automated suite.
+
+### Optional isolated security worker
+
+The repository includes a clone-runnable worker scaffold for tool execution. It
+is separate from the Aliya web process and runs as a non-root container with a
+read-only checkout, no network by default, CPU/memory/PID limits, bounded
+runtime and an emergency stop endpoint. Tools remain disabled until reviewed
+tool images and explicit authorization are supplied.
+
+```bash
+cp .env.security-worker.example .env.security-worker
+# Edit ALIYA_WORKER_TOKEN, ALIYA_WORKER_AUTHORIZATION_ID and ALIYA_CHECKOUT_DIR
+docker compose --env-file .env.security-worker -f docker-compose.security-worker.yml up --build
+```
+
+The worker listens only on `127.0.0.1:8787`. Emergency stop requires the bearer token:
+
+```bash
+curl -X POST http://127.0.0.1:8787/v1/emergency-stop \
+  -H "Authorization: Bearer $ALIYA_WORKER_TOKEN"
+```
+
+No command is accepted unless its tool ID is explicitly enabled, the request
+contains the matching authorization ID, and the workspace stays inside the
+read-only `/workspace` mount. The default image intentionally contains no
+security scanner binaries; install and pin them in a reviewed worker image
+before adding IDs to `ALIYA_WORKER_ENABLED_TOOLS`.

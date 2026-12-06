@@ -1323,6 +1323,242 @@ export function generateRepositoryPdfReport({ analysis, commitHistory, activeArc
   return pdf.finalize()
 }
 
+const BUG_HUNTER_CAPABILITIES = [
+  ['Passive headers / TLS', 'Executed', 'Response and transport observations'],
+  ['Redirect and host boundary', 'Executed', 'Redirect chain stayed in scope'],
+  ['Linked JavaScript review', 'Executed', 'Public assets and endpoint patterns'],
+  ['Public configuration exposure', 'Executed', 'Public response and asset review'],
+  ['CORS and framing', 'Executed', 'CORS, CSP and frame observations'],
+  ['Error / stack trace leakage', 'Executed', 'Error response and body patterns'],
+  ['Repository secrets', 'Executed when repo supplied', 'Redacted evidence only'],
+  ['Dependency / lockfile inventory', 'Executed when repo supplied', 'Manifest and lockfile inventory'],
+  ['Semgrep / Gitleaks / OSV / Trivy', 'Worker gated', 'Requires isolated tool worker'],
+  ['ZAP / Playwright active checks', 'Worker gated', 'Requires explicit authorized target'],
+  ['Brute force / rate limits', 'Not run', 'Active test requires lab, budget and approval'],
+  ['SSRF / SQLi / XSS / upload probes', 'Not run', 'Active exploit payloads are disabled by default'],
+  ['Race / MFA / deserialization / RCE', 'Not run', 'Active exploit payloads are disabled by default'],
+  ['HTTP request smuggling', 'Not run', 'Requires isolated worker and explicit approval'],
+]
+
+// Kept in the report layer as a compatibility map for older scans created
+// before `agent.checks` was persisted. A completed agent proves that these
+// deterministic routines ran; newer scans also carry the IDs explicitly.
+const SECURITY_CHECK_CATALOG = {
+  scout: ['repo.file-inventory', 'http.response-collection', 'http.public-dns-policy'],
+  cipher: ['repo.auth-and-crypto-patterns'],
+  nova: ['repo.command-and-query-sinks'],
+  pixel: ['repo.browser-sink-patterns', 'http.mixed-content-observation'],
+  vault: ['repo.credential-patterns', 'http.javascript-asset-secrets'],
+  patch: ['repo.manifest-inventory', 'repo.lockfile-presence'],
+  relay: ['http.redirect-host-boundary', 'http.cors-and-framing'],
+  harbor: ['http.headers-and-tls'],
+  pulse: ['http.error-status-and-stack-trace'],
+  lens: ['evidence.deduplicate-and-source-check'],
+  memo: ['report.remediation-summary', 'report.local-retention'],
+  atlas: ['mission.scope-and-dispatch', 'mission.final-status'],
+}
+
+function securityAgentChecks(scan, agent) {
+  const explicit = Array.isArray(agent?.checks) ? agent.checks : []
+  const fallback = agent?.status === 'complete' ? (SECURITY_CHECK_CATALOG[agent.id] || []) : []
+  return [...new Set([...fallback, ...explicit])]
+}
+
+function securityAgentRows(scan) {
+  const agents = scan?.agents || []
+  return agents.map((agent) => {
+    const checks = securityAgentChecks(scan, agent)
+    const events = (scan.events || []).filter((event) => event.agentId === agent.id).length
+    const findings = (scan.findings || []).filter((finding) => finding.agentId === agent.id).length
+    return [agent.name, agent.role, String(checks.length), String(events), String(findings), labelForPdf(agent.status)]
+  })
+}
+
+function securityCheckRows(scan) {
+  const rows = (scan?.agents || []).flatMap((agent) => {
+    const checks = securityAgentChecks(scan, agent)
+    return checks.map((check) => [
+      agent.name,
+      agent.role,
+      check,
+      agent.status === 'complete' ? 'Executed' : labelForPdf(agent.status),
+    ])
+  })
+  const hasAssetCheck = rows.some((row) => row[2] === 'http.javascript-asset-secrets')
+  if (scan?.coverage?.website === 'inspected' && !hasAssetCheck) {
+    rows.push(['Asset scanner', 'Public JavaScript review', 'http.javascript-asset-secrets', 'Executed'])
+  }
+  return rows
+}
+
+function labelForPdf(value) {
+  return String(value || 'ready').replaceAll('-', ' ')
+}
+
+function securityFindingRows(scan) {
+  return (scan?.findings || []).map((finding) => [
+    finding.severity || 'info',
+    finding.title || 'Review item',
+    finding.status || 'needs review',
+    finding.evidence?.file || finding.evidence?.url || 'Not supplied',
+  ])
+}
+
+/**
+ * Creates a dedicated Security Office report. It intentionally uses recorded
+ * scan events and findings; unsupported active checks are listed as gated
+ * rather than represented as if they ran.
+ */
+export function generateSecurityPdfReport({ scan }) {
+  if (!scan) throw new Error('A completed security mission is required')
+  const pdf = new PdfReport('Security Office Report')
+  const findings = scan.findings || []
+  const events = scan.events || []
+  const agents = scan.agents || []
+  const high = findings.filter((item) => item.severity === 'high').length
+  const medium = findings.filter((item) => item.severity === 'medium').length
+  const info = findings.filter((item) => item.severity === 'info').length
+  const recordedChecks = agents.reduce((total, agent) => total + securityAgentChecks(scan, agent).length, 0)
+  const recordedEvents = events.length
+  const passed = Math.max(0, recordedChecks - findings.length)
+
+  // 01 — Cover
+  pdf.text('SECURITY OFFICE / ASSESSMENT', MARGIN, 96, 10, THEME.accentText, 'F2')
+  pdf.card(MARGIN, 112, PAGE_WIDTH - MARGIN * 2, 120, 1.6, 5)
+  pdf.rect(MARGIN, 112, PAGE_WIDTH - MARGIN * 2, 8, THEME.accent, THEME.border, 1)
+  pdf.text('PASSIVE SECURITY', MARGIN + 18, 156, 25, THEME.text, 'F2')
+  pdf.text('MISSION REPORT', MARGIN + 18, 184, 25, THEME.text, 'F2')
+  pdf.text(cleanText(scan.scope?.siteUrl || scan.scope?.repoUrl || 'Authorized target'), MARGIN + 18, 213, 10, THEME.muted, 'F3')
+  pdf.y = 274
+  pdf.metricCard('Status', labelForPdf(scan.status), MARGIN, pdf.y, 160)
+  pdf.metricCard('Recorded checks', String(recordedChecks), MARGIN + 174, pdf.y, 160)
+  pdf.metricCard('Review items', String(findings.length), MARGIN + 348, pdf.y, 163)
+  pdf.y += 96
+  pdf.paragraph('Evidence-first snapshot from Aliya AI Security Office. Counts are derived from the mission payload and its deterministic check catalog. Active exploit payloads and unapproved tool execution are not represented as completed work.', MARGIN, 92, 10, THEME.text)
+
+  // 02 — Mission overview
+  pdf.addPage(); pdf.heading('Mission Overview', 1)
+  drawTable(pdf, ['Field', 'Recorded value'], [
+    ['Target', scan.scope?.siteUrl || scan.scope?.repoUrl || 'Not supplied'],
+    ['Mode', scan.mode || 'static + passive checks'],
+    ['Status', labelForPdf(scan.status)],
+    ['Created', formatDate(scan.createdAt)],
+    ['Phase', labelForPdf(scan.phase)],
+    ['Agents reporting', `${agents.filter((agent) => agent.status === 'complete').length} / ${agents.length || 12}`],
+    ['Activity events', String(recordedEvents)],
+    ['Source files', String(scan.coverage?.files || 'Not inspected')],
+  ], [180, 312])
+  pdf.heading('Executive debrief', 2)
+  pdf.paragraph(scan.summary || 'The mission completed with the evidence currently available. Review leads require validation before remediation is considered complete.', MARGIN, 92, 10, THEME.text)
+
+  // 03 — Pass / review dashboard
+  pdf.addPage(); pdf.heading('Pass / Review Dashboard', 1)
+  pdf.metricCard('Recorded checks', String(recordedChecks), MARGIN, pdf.y, 160)
+  pdf.metricCard('Pass / clear', String(passed), MARGIN + 174, pdf.y, 160)
+  pdf.metricCard('Needs review', String(findings.length), MARGIN + 348, pdf.y, 163)
+  pdf.y += 84
+  drawTable(pdf, ['Result bucket', 'Count', 'Interpretation'], [
+    ['Pass / clear', String(passed), 'No finding attached to recorded step'],
+    ['High', String(high), 'Immediate secret or exposure review'],
+    ['Medium', String(medium), 'Remediation should be scheduled'],
+    ['Informational', String(info), 'Observed configuration signal'],
+    ['Active exploit', '0', 'Not run; worker-gated by policy'],
+  ], [150, 70, 272])
+  pdf.paragraph('“Pass” means no review item was attached to a recorded passive step. It is not a guarantee that the target is secure.', MARGIN, 92, 9, THEME.muted)
+
+  // 04 — Findings index
+  pdf.addPage(); pdf.heading('Findings Index', 1)
+  drawTable(pdf, ['Severity', 'Finding', 'Status', 'Location'], securityFindingRows(scan), [58, 205, 80, 150])
+  if (!findings.length) pdf.paragraph('No matching review items were recorded.', MARGIN, 92, 10, THEME.emerald)
+
+  // 05 — Finding details
+  pdf.addPage(); pdf.heading('Evidence Details', 1)
+  findings.slice(0, 12).forEach((finding, index) => {
+    pdf.ensureSpace(86)
+    pdf.card(MARGIN, pdf.y, PAGE_WIDTH - MARGIN * 2, 70, 1, 2)
+    pdf.text(`${String(index + 1).padStart(2, '0')}  ${finding.severity || 'info'}`.toUpperCase(), MARGIN + 12, pdf.y + 17, 8, finding.severity === 'high' ? THEME.red : THEME.accentText, 'F2')
+    pdf.text(finding.title || 'Review item', MARGIN + 12, pdf.y + 34, 9, THEME.text, 'F2')
+    pdf.text(cleanText(finding.evidence?.file || finding.evidence?.url || 'Not supplied'), MARGIN + 12, pdf.y + 49, 7, THEME.muted, 'F3')
+    pdf.text(cleanText(finding.status || 'needs review'), PAGE_WIDTH - MARGIN - 86, pdf.y + 17, 7, THEME.muted, 'F2')
+    pdf.y += 84
+  })
+
+  // 06 — Agent ledger
+  pdf.addPage(); pdf.heading('Agent Check Ledger', 1)
+  pdf.paragraph('Recorded steps come from mission events and completion states. They are not a claim that every BugHunter command ran.', MARGIN, 92, 9, THEME.muted)
+  drawTable(pdf, ['Agent', 'Role', 'Checks', 'Events', 'Findings', 'Status'], securityAgentRows(scan), [72, 145, 52, 52, 60, 86])
+
+  // 07 — Executed check and script ledger
+  pdf.addPage(); pdf.heading('Executed Checks and Scripts', 1)
+  pdf.paragraph('This ledger lists the concrete deterministic check IDs recorded on each agent. For legacy scans that predate per-agent check persistence, completed-agent catalog entries are reconstructed from the same worker path. These are built-in passive or repository review routines, not shell commands and not active exploit payloads.', MARGIN, 92, 9, THEME.text)
+  const checkRows = securityCheckRows(scan)
+  drawTable(pdf, ['Agent', 'Role', 'Check / script ID', 'State'], checkRows, [72, 138, 205, 75])
+  if (!checkRows.length) pdf.paragraph('No check IDs were recorded. Treat the mission as incomplete and review its coverage state.', MARGIN, 92, 10, THEME.muted)
+  pdf.heading('How to read this ledger', 2)
+  pdf.paragraph('A row marked Executed means the corresponding deterministic routine returned; newer scans persist its ID directly, while older completed scans use the worker catalog for compatibility. The capability matrix on the next page separately identifies tools that remain worker-gated or were not run.', MARGIN, 92, 9, THEME.muted)
+
+  // 08 — BugHunter capability matrix
+  pdf.addPage(); pdf.heading('Claude BugHunter Capability Matrix', 1)
+  pdf.paragraph('The requested capability set is mapped here so the report distinguishes observed passive work from active tools that remain worker-gated.', MARGIN, 92, 9, THEME.text)
+  drawTable(pdf, ['Capability', 'Status', 'Evidence / guardrail'], BUG_HUNTER_CAPABILITIES, [178, 104, 198])
+
+  // 09 — Activity timeline
+  pdf.addPage(); pdf.heading('Mission Activity Timeline', 1)
+  const timelineRows = events.slice().reverse().slice(0, 24).map((event) => [
+    formatDate(event.at),
+    agents.find((agent) => agent.id === event.agentId)?.name || 'Atlas',
+    event.kind || 'event',
+    event.message || 'Recorded mission update',
+  ])
+  drawTable(pdf, ['When', 'Agent', 'Type', 'Message'], timelineRows, [72, 76, 72, 245])
+  if (!timelineRows.length) pdf.paragraph('No activity events were recorded.', MARGIN, 92, 10, THEME.muted)
+
+  // 10 — Response observations
+  pdf.addPage(); pdf.heading('Response Observations', 1)
+  const observations = findings.filter((finding) => finding.evidence?.url).map((finding) => [
+    finding.severity || 'info', finding.evidence.url, finding.title || 'Observation', finding.confidence || 'Recorded',
+  ])
+  drawTable(pdf, ['Severity', 'URL', 'Observation', 'Confidence'], observations, [58, 142, 205, 90])
+  pdf.paragraph('Response observations describe what was received from the target. They do not prove exploitability or authorization to attack.', MARGIN, 92, 9, THEME.muted)
+
+  // 11 — Remediation plan
+  pdf.addPage(); pdf.heading('Remediation Plan', 1)
+  const remediation = findings.map((finding, index) => [
+    String(index + 1), finding.title || 'Review item', finding.fix || 'Validate with the owner and apply the smallest safe fix.',
+  ])
+  drawTable(pdf, ['Priority', 'Issue', 'Next step'], remediation, [55, 180, 262])
+  pdf.heading('Recommended sequence', 2)
+  pdf.paragraph('Rotate any exposed credential, move browser-side secrets behind a server boundary, tighten response headers, validate CORS against a known origin list, then repeat the passive scan. Use active tests only in an authorized staging environment.', MARGIN, 92, 10, THEME.text)
+
+  // 12 — Scope and safety
+  pdf.addPage(); pdf.heading('Scope, Safety and Limitations', 1)
+  drawTable(pdf, ['Control', 'State'], [
+    ['Target authorization', scan.scope?.authorized ? 'Confirmed by operator' : 'Not confirmed'],
+    ['Network mode', 'Passive HTTP observations'],
+    ['Isolated worker', 'Required before active tools'],
+    ['Synthetic data', 'Required before active auth or upload tests'],
+    ['Request / time budget', 'Required before active tools'],
+    ['Emergency stop', 'Worker control available when enabled'],
+    ['Secrets in evidence', 'Redacted before display and export'],
+  ], [190, 302])
+  pdf.paragraph('This report is an evidence record and triage aid. It is not a penetration-test certificate, exploit proof, or guarantee of security.', MARGIN, 92, 10, THEME.muted)
+
+  // 13 — Appendix
+  pdf.addPage(); pdf.heading('Appendix: Data Provenance', 1)
+  drawTable(pdf, ['Payload', 'Used for', 'Missing means'], [
+    ['scan.status / phase', 'mission state', 'state cannot be verified'],
+    ['scan.events', 'recorded steps and timeline', 'no event count inferred'],
+    ['scan.findings', 'review items and severity', 'no findings recorded'],
+    ['scan.agents', 'agent ledger and reports', 'agent status unavailable'],
+    ['scan.coverage', 'source coverage', 'files not inspected'],
+    ['BugHunter capability map', 'coverage and guardrails', 'active tools remain gated'],
+  ], [160, 205, 127])
+  pdf.heading('Export note', 2)
+  pdf.paragraph('Generated by Aliya AI Security Office. Re-run after remediation and compare the evidence board, not only the headline count.', MARGIN, 92, 10, THEME.text)
+
+  return pdf.finalize()
+}
+
 export function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')

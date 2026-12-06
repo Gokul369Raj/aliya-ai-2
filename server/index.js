@@ -38,6 +38,7 @@ async function openBrowser(url) {
 
 app.use(cors());
 app.use(express.json({ limit: '2mb' }));
+app.use('/api/security', require('./security-office').securityRouter());
 
 /**
  * Bump whenever the architecture, risk or code-intelligence detectors change

@@ -1,0 +1,24 @@
+services:
+  security-worker:
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+    read_only: true
+    user: "10001:10001"
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    network_mode: "none"
+    tmpfs:
+      - /tmp:size=128m,noexec,nosuid,nodev
+    mem_limit: 1g
+    cpus: 1.0
+    pids_limit: 128
+    environment:
+      WORKER_TOKEN: "${ALIYA_WORKER_TOKEN:?Set ALIYA_WORKER_TOKEN}"
+      WORKER_AUTHORIZATION_ID: "${ALIYA_WORKER_AUTHORIZATION_ID:?Set ALIYA_WORKER_AUTHORIZATION_ID}"
+      WORKER_ENABLED_TOOLS: "${ALIYA_WORKER_ENABLED_TOOLS:-}"
+      WORKER_MAX_RUNTIME_MS: "${ALIYA_WORKER_MAX_RUNTIME_MS:-120000}"
+    volumes:
+      - "${ALIYA_CHECKOUT_DIR:?Set ALIYA_CHECKOUT_DIR}:/workspace:ro"
+    ports:
+      - "127.0.0.1:8787:8787"
