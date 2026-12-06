@@ -7435,41 +7435,26 @@ button.graph-control-btn[title="Focus Selected"] {
 }
 
 .tv-portrait-stage {
-  width: min(100%, 390px);
+  width: min(100%, 330px);
+  aspect-ratio: 478 / 850;
   justify-self: end;
   display: flex;
   align-items: center;
   justify-content: center;
+  background: transparent;
 }
 
-.tv-portrait-animation {
-  width: 100%;
-  aspect-ratio: 1;
-  animation: tvPortraitFloat 6s ease-in-out infinite;
-}
-
-.tv-portrait {
+.tv-portrait-video {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
-}
-
-/* Pose changes are intentionally discrete: crossfading two pixel-art frames
-   creates a double-exposed edge that looks like a broken image. */
-.tv-portrait-animation {
-  overflow: hidden;
-}
-
-@keyframes tvPortraitFloat {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-5px); }
+  background: transparent;
+  border: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tv-portrait-animation {
+  .tv-portrait-video {
     animation: none;
   }
 }
@@ -7492,7 +7477,7 @@ button.graph-control-btn[title="Focus Selected"] {
   }
 
   .tv-portrait-stage {
-    width: min(78vw, 330px);
+    width: min(78vw, 300px);
     justify-self: center;
     grid-row: 1;
   }

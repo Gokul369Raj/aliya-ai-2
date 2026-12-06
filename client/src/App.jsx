@@ -179,16 +179,6 @@ const FALLBACK_MODEL_CATALOG = {
 
 const ANALYSIS_PHASES = ['queued', 'cloning', 'parsing', 'building-graph', 'complete']
 
-// The landing character is a small, CSS-timed pixel-art loop. Keeping the
-// frames as separate assets makes the animation crisp at any size and avoids
-// shipping a large video for a simple idle moment.
-const LANDING_PORTRAIT_FRAMES = [
-  '/aliya-frames/aliya-01.png',
-  '/aliya-frames/aliya-02.png',
-  '/aliya-frames/aliya-03.png',
-  '/aliya-frames/aliya-04.png',
-]
-
 function clampPercent(value) {
   const numeric = Number(value)
   if (!Number.isFinite(numeric)) return 0
@@ -595,36 +585,27 @@ function buildFollowUps(analysis, messages) {
 
 function App() {
   const [showSecurityOffice, setShowSecurityOffice] = useState(() => window.location.hash === '#security-office')
-  const [landingPortraitFrame, setLandingPortraitFrame] = useState(0)
+  const portraitVideoRef = useRef(null)
 
   useEffect(() => {
-    // Preload every pose so a frame change is an instant, clean swap. A
-    // crossfade makes the pixel edges overlap and reads as tearing at this
-    // scale, so the character changes pose only after the next frame is ready.
-    LANDING_PORTRAIT_FRAMES.forEach((src) => {
-      const image = new Image()
-      image.src = src
-    })
+    if (showSecurityOffice) return undefined
+    const video = portraitVideoRef.current
+    if (!video) return undefined
 
     const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const advanceFrame = () => {
+    const syncMotionPreference = () => {
       if (motionQuery.matches) {
-        setLandingPortraitFrame(0)
-        return
+        video.pause()
+        video.currentTime = 0
+      } else {
+        video.play().catch(() => {})
       }
-      setLandingPortraitFrame((current) => (current + 1) % LANDING_PORTRAIT_FRAMES.length)
     }
-    const timer = window.setInterval(advanceFrame, 2600)
-    const handleMotionPreference = () => {
-      if (motionQuery.matches) setLandingPortraitFrame(0)
-    }
-    motionQuery.addEventListener?.('change', handleMotionPreference)
 
-    return () => {
-      window.clearInterval(timer)
-      motionQuery.removeEventListener?.('change', handleMotionPreference)
-    }
-  }, [])
+    syncMotionPreference()
+    motionQuery.addEventListener?.('change', syncMotionPreference)
+    return () => motionQuery.removeEventListener?.('change', syncMotionPreference)
+  }, [showSecurityOffice])
 
   useEffect(() => {
     const update = () => setShowSecurityOffice(window.location.hash === '#security-office')
@@ -1443,17 +1424,19 @@ function App() {
             </div>
 
             <aside className="tv-portrait-stage" aria-label="Aliya AI pixel assistant">
-              <div className="tv-portrait-animation" role="img" aria-label="Animated pixel-art portrait of Aliya AI">
-                <img
-                  className="tv-portrait"
-                  src={LANDING_PORTRAIT_FRAMES[landingPortraitFrame]}
-                  alt="Pixel-art portrait of Aliya AI wearing glasses and a red scarf"
-                  width="1254"
-                  height="1254"
-                  fetchPriority="high"
-                  decoding="async"
-                />
-              </div>
+              <video
+                ref={portraitVideoRef}
+                className="tv-portrait-video"
+                autoPlay
+                loop
+                muted
+                playsInline
+                preload="auto"
+                poster="/aliya-assistant-poster.png"
+                aria-label="Animated pixel-art Aliya AI assistant"
+              >
+                <source src="/aliya-assistant-alpha.webm" type="video/webm" />
+              </video>
             </aside>
 
           </div>
