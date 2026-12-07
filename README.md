@@ -208,7 +208,14 @@ initial scan stays fast.
 - Set `ALIYA_STORAGE_ROOT=/some/path` to keep that workspace somewhere else — a mounted volume,
   for instance.
 - **Your API key is never written to disk by the server.** It travels with the request and is
-  used for that call only.
+  used for that call only. The browser can remember the configured key in local storage.
+- Repository chat builds its index locally. The selected model provider receives your question,
+  relevant history, repository metadata, and up to five short source excerpts with file and
+  line citations. Credential redaction is best effort. Set `ALIYA_AI_SOURCE_EXCERPTS=0` before starting
+  the server to suppress the source excerpts in repository chat. Metadata and history still go
+  to the selected provider. Use a local provider if the prompt must stay on your machine.
+- See [the architecture audit and retrieval benchmark](docs/AI_ARCHITECTURE_AUDIT.md) for the
+  model, storage, and retrieval trade-offs.
 - Only **public GitHub repositories** are supported. Private repositories would need GitHub
   OAuth, which is not implemented.
 - The app is local-first by design: it is a Node server that clones to disk, so it does not run

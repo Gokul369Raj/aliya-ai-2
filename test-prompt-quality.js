@@ -55,7 +55,7 @@ const question = process.argv[3] || 'How does routing work in this repo?';
     ['repository context block present', prompt.includes('REPOSITORY CONTEXT')],
     ['question echoed in prompt', prompt.includes(question)],
     ['code evidence section built', ctx.codeEvidence.length > 0],
-    ['code evidence has a fence', ctx.codeEvidence.includes('```')],
+    ['code evidence has a line-range citation', /"filePath":.+?"startLine":\d+,"endLine":\d+/.test(ctx.codeEvidence)],
     ['RAG relevant files built', ctx.relevantContext.length > 0],
     ['code intelligence built', ctx.codeIntelContext.length > 0],
     ['architecture context built', ctx.architectureContext.length > 0],
