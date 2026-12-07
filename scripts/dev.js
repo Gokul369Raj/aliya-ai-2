@@ -284,10 +284,12 @@ function ensureClientBinary() {
  */
 function spawnClient(entry) {
   if (fs.existsSync(entry.jsEntry)) {
-    return spawn(process.execPath, [entry.jsEntry], { cwd: clientDir, stdio: 'inherit', env: clientEnv() });
+    // Never let Vite silently move to 4174/4175. The launcher prints one stable
+    // URL, so a fallback port makes an already-open browser look disconnected.
+    return spawn(process.execPath, [entry.jsEntry, '--strictPort'], { cwd: clientDir, stdio: 'inherit', env: clientEnv() });
   }
 
-  return spawn(entry.shim, [], { cwd: clientDir, stdio: 'inherit', env: clientEnv() });
+  return spawn(entry.shim, ['--strictPort'], { cwd: clientDir, stdio: 'inherit', env: clientEnv() });
 }
 
 function clientEnv() {
@@ -437,6 +439,12 @@ async function main() {
 
   log(`Dev environment ready: ${frontendUrl}`);
   log('Terminal band mat karna — band karte hi site ruk jayegi.');
+
+  // Keep the orchestrator itself alive even when a child process temporarily
+  // has no active handles (for example during Vite dependency re-optimization).
+  // This prevents the parent launcher from disappearing while the browser is
+  // still open and makes child exit handling deterministic.
+  setInterval(() => {}, 60 * 60 * 1000);
 }
 
 main().catch((error) => {

@@ -1,6 +1,7 @@
 const path = require('path');
 
 const { IMPORTABLE_EXTENSIONS } = require('./constants');
+const { buildReverseEngineeringEvidence } = require('./reverse-engineering');
 
 const FLOW_LIBRARY = [
   { id: 'application', label: 'Application Flow', keywords: ['application', 'project', 'pipeline', 'architecture', 'system', 'repo'], maxNodes: 300 },
@@ -1111,6 +1112,104 @@ function scoreFlowNode(meta) {
   return baseImportance(meta.path, meta.roles) + meta.resolvedImports.length * 2 + meta.calls.length + meta.routeDefs.length * 4;
 }
 
+/**
+ * Build a compact reverse-engineering ledger from the same graph that powers
+ * the architecture flows. This deliberately reports observations and
+ * unknowns separately: static source relationships are useful evidence, but
+ * they do not prove that a path executes in production.
+ */
+function buildReverseEngineeringLedger(metadataList, edges, risks, capabilities, astEvidence = null) {
+  const sourceFiles = metadataList.filter((meta) => CAPABILITY_SCAN_EXTENSIONS.has(meta.ext || '')).length;
+  const symbolCount = metadataList.reduce(
+    (count, meta) => count + new Set([...(meta.declaredSymbols || []), ...(meta.exportedSymbols || [])]).size,
+    0,
+  );
+  const resolvedImportCount = metadataList.reduce((count, meta) => count + (meta.resolvedImports?.length || 0), 0);
+  const unresolvedImportCount = metadataList.reduce((count, meta) => count + (meta.unresolvedImports?.length || 0), 0);
+  const edgeTypeCounts = edges.reduce((counts, edge) => {
+    counts[edge.type] = (counts[edge.type] || 0) + 1;
+    return counts;
+  }, {});
+  const semanticEdgeCount = edges.filter((edge) => edge.type !== 'hierarchy').length;
+  const callEdgeCount = (edgeTypeCounts['function-call'] || 0)
+    + (edgeTypeCounts['route-handler'] || 0)
+    + (edgeTypeCounts['api-call'] || 0);
+  const strongCapabilities = Object.values(capabilities || {}).filter((capability) => capability.strength === 'strong').length;
+  const mediumCapabilities = Object.values(capabilities || {}).filter((capability) => capability.strength === 'medium').length;
+  const cycleRiskCount = risks.filter((risk) => risk.kind === 'circular-dependency').length;
+  const astCoverage = astEvidence?.coverage || {};
+
+  return {
+    mode: 'static-source-analysis',
+    title: 'Evidence-backed reverse-engineering ledger',
+    summary: 'The diagram is derived from repository files, resolved imports, symbols, call-site heuristics, route matching, capability signatures, and risk checks.',
+    methods: [
+      {
+        id: 'module-resolution',
+        label: 'Module resolution',
+        status: resolvedImportCount > 0 ? 'observed' : 'not-observed',
+        detail: `${resolvedImportCount} resolved import relationships; ${unresolvedImportCount} unresolved specifiers remain visible as risks.`,
+      },
+      {
+        id: 'ast-evidence',
+        label: 'AST evidence extraction',
+        status: astCoverage.parsedFiles > 0 ? 'observed' : 'not-observed',
+        detail: `${astCoverage.parsedFiles || 0} JavaScript/TypeScript files parsed with source locations for symbols, imports, calls, and routes.`,
+      },
+      {
+        id: 'symbol-graph',
+        label: 'Symbol graph',
+        status: symbolCount > 0 ? 'observed' : 'not-observed',
+        detail: `${symbolCount} declared/exported symbols indexed for ownership and call matching.`,
+      },
+      {
+        id: 'call-and-route-matching',
+        label: 'Call and route matching',
+        status: callEdgeCount > 0 ? 'observed' : 'not-observed',
+        detail: `${callEdgeCount} call, route-handler, or API-call relationships matched from source signatures.`,
+      },
+      {
+        id: 'capability-signatures',
+        label: 'Capability signatures',
+        status: strongCapabilities || mediumCapabilities ? 'observed' : 'not-observed',
+        detail: `${strongCapabilities} ${strongCapabilities === 1 ? 'capability has' : 'capabilities have'} strong evidence; ${mediumCapabilities} are naming-based hints.`,
+      },
+      {
+        id: 'risk-corroboration',
+        label: 'Risk corroboration',
+        status: risks.length ? 'observed' : 'clean-observation',
+        detail: `${risks.length} graph risks are attached to source nodes; ${cycleRiskCount} are circular-dependency signals.`,
+      },
+    ],
+    observations: [
+      `${sourceFiles} source files were eligible for architecture inference.`,
+      `${semanticEdgeCount} semantic relationships are available for flow construction.`,
+      `${strongCapabilities} capability signatures are backed by dependencies, imports, or structured API usage.`,
+      `${astCoverage.symbols || 0} AST symbols and ${astCoverage.routes || 0} route declarations were recorded with source locations.`,
+    ],
+    unknowns: [
+      'Static relationships do not prove runtime execution, reachability, or production traffic.',
+      'Dynamic imports, reflection, generated code, and environment-controlled branches may be incomplete.',
+      'A dependency or naming signal alone does not prove that the capability is used on a live request path.',
+      ...(astEvidence?.unknowns || []),
+    ],
+    edgeTypeCounts,
+    coverage: {
+      sourceFiles,
+      symbolCount,
+      resolvedImportCount,
+      unresolvedImportCount,
+      semanticEdgeCount,
+      riskCount: risks.length,
+      astParsedFiles: astCoverage.parsedFiles || 0,
+      astSymbolCount: astCoverage.symbols || 0,
+      astImportCount: astCoverage.imports || 0,
+      astCallCount: astCoverage.calls || 0,
+      astRouteCount: astCoverage.routes || 0,
+    },
+  };
+}
+
 function matchRoutePath(apiPath, routePath) {
   if (!apiPath || !routePath) return false;
   if (apiPath === routePath) return true;
@@ -1447,8 +1546,29 @@ function buildArchitectureIntelligence(files, repoName, options = {}) {
   const symbolIndex = new Map();
   const routeDefs = [];
   const edgeAccumulator = createEdgeAccumulator();
+  const astEvidence = buildReverseEngineeringEvidence(files, resolveModuleTarget);
   const risks = [];
   const riskKeys = new Set();
+
+  const astRecordByPath = new Map(astEvidence.records.map((record) => [record.path, record]));
+  for (const meta of metadataList) {
+    const astRecord = astRecordByPath.get(meta.path);
+    if (!astRecord) continue;
+    meta.declaredSymbols = [...new Set([
+      ...meta.declaredSymbols,
+      ...astRecord.symbols.map((symbol) => symbol.name),
+    ])].slice(0, 80);
+    meta.exportedSymbols = [...new Set([
+      ...meta.exportedSymbols,
+      ...astRecord.exports.map((symbol) => symbol.name),
+    ])].slice(0, 40);
+  }
+
+  for (const edge of astEvidence.edges) {
+    edgeAccumulator.add(edge.source, edge.target, edge.type, {
+      evidence: edge.evidence,
+    });
+  }
 
   for (const meta of metadataList) {
     meta.lineNumber = lineNumberFor(meta.content || '', [
@@ -1942,6 +2062,14 @@ function buildArchitectureIntelligence(files, repoName, options = {}) {
     .filter(Boolean)
     .sort((left, right) => right.confidence - left.confidence || right.nodes.length - left.nodes.length);
 
+  const reverseEngineering = buildReverseEngineeringLedger(
+    metadataList,
+    edgeAccumulator.edges,
+    risks,
+    capabilities,
+    astEvidence,
+  );
+
   const layerSummary = {};
   for (const meta of metadataList) {
     layerSummary[meta.layer] = (layerSummary[meta.layer] || 0) + 1;
@@ -1975,6 +2103,7 @@ function buildArchitectureIntelligence(files, repoName, options = {}) {
       nodeCount: metadataList.length,
       repoName,
     },
+    reverseEngineering,
   };
 }
 

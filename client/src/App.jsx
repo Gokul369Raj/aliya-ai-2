@@ -12,6 +12,7 @@ import {
   deleteRepository,
   fetchJob,
   fetchModelCatalog,
+  fetchProviderModels,
   fetchRepositoryFile,
   startRepositoryAnalysis,
 } from './api'
@@ -69,6 +70,48 @@ const FALLBACK_MODEL_CATALOG = {
       { id: 'deepseek/deepseek-v4-flash', label: 'DeepSeek V4 Flash' },
       { id: 'mistralai/mistral-medium-3.5', label: 'Mistral Medium 3.5' },
     ],
+  },
+  freemodel: {
+    label: 'FreeModel',
+    supportsCustomModel: true,
+    remoteCatalog: true,
+    models: [
+      { id: 'gpt-6-luna', label: 'GPT-6 Luna', recommended: true },
+      { id: 'deepseek-v4.1-flash-1017', label: 'DeepSeek V4.1 Flash 1017' },
+      { id: 'claude-haiku-5.5', label: 'Claude Haiku 5.5' },
+      { id: 'grok-4.7', label: 'Grok 4.7' },
+      { id: 'glm-5.3-flash', label: 'GLM 5.3 Flash' },
+    ],
+  },
+  together: {
+    label: 'Together AI', supportsCustomModel: true, remoteCatalog: true,
+    models: [{ id: 'meta-llama/Llama-3.3-70B-Instruct-Turbo', label: 'Llama 3.3 70B Turbo', recommended: true }],
+  },
+  fireworks: {
+    label: 'Fireworks AI', supportsCustomModel: true, remoteCatalog: true,
+    models: [{ id: 'accounts/fireworks/models/llama-v3p1-70b-instruct', label: 'Llama 3.1 70B Instruct', recommended: true }],
+  },
+  cerebras: {
+    label: 'Cerebras', supportsCustomModel: true, remoteCatalog: true,
+    models: [{ id: 'llama-3.3-70b', label: 'Llama 3.3 70B', recommended: true }],
+  },
+  deepinfra: {
+    label: 'DeepInfra', supportsCustomModel: true, remoteCatalog: true,
+    models: [{ id: 'meta-llama/Meta-Llama-3.1-70B-Instruct', label: 'Llama 3.1 70B Instruct', recommended: true }],
+  },
+  huggingface: {
+    label: 'Hugging Face Inference', supportsCustomModel: true, remoteCatalog: true,
+    models: [{ id: 'meta-llama/Llama-3.1-8B-Instruct', label: 'Llama 3.1 8B Instruct', recommended: true }],
+  },
+  ollama: {
+    label: 'Ollama (local)', supportsCustomModel: true, remoteCatalog: true,
+    optionalApiKey: true,
+    models: [{ id: 'llama3.2', label: 'Llama 3.2 (local)', recommended: true }],
+  },
+  lmstudio: {
+    label: 'LM Studio (local)', supportsCustomModel: true, remoteCatalog: true,
+    optionalApiKey: true,
+    models: [{ id: 'local-model', label: 'Loaded LM Studio model', recommended: true }],
   },
   anthropic: {
     label: 'Anthropic Claude',
@@ -160,8 +203,8 @@ const Logo = ({ large = false }) => (
 );
 
 function cleanDiagramLabel(value = '') {
-  // Handle S1["label"] format from Mermaid
-  const labelMatch = String(value).match(/^\s*[A-Za-z0-9_]+\s*\["(.+?)"\]/)
+  // Handle the common Mermaid node forms: A["label"], A("label"), A{"label"}.
+  const labelMatch = String(value).match(/^\s*[A-Za-z0-9_]+\s*(?:\[|\(|\{)\s*["']?(.+?)["']?\s*(?:\]|\)|\})\s*;?$/)
   if (labelMatch) return labelMatch[1].trim().slice(0, 42) || 'Step'
 
   return String(value)
@@ -176,14 +219,19 @@ function cleanDiagramLabel(value = '') {
 function parseMermaidFlow(code = '') {
   return code
     .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.includes('-->'))
+    .map((line) => line.replace(/%%.*$/, '').trim())
+    .filter((line) => line && !/^(graph|flowchart|subgraph|end)\b/i.test(line))
     .slice(0, 8) // Show up to 8 edges
     .map((line) => {
-      const [source, target] = line.split(/-->|---/).map(cleanDiagramLabel)
+      // Mermaid supports -->, ==> and dotted arrows; labels between the dashes
+      // are presentation-only and intentionally omitted from the compact view.
+      const match = line.match(/^(.+?)\s*(?:-\.->|==>|--[^>]*-->|-->)\s*(.+?)\s*;?$/)
+      if (!match) return null
+      const source = cleanDiagramLabel(match[1])
+      const target = cleanDiagramLabel(match[2])
       return { source, target }
     })
-    .filter((edge) => edge.source && edge.target)
+    .filter((edge) => edge?.source && edge?.target)
 }
 
 function DiagramBlock({ code }) {
@@ -537,6 +585,28 @@ function buildFollowUps(analysis, messages) {
 
 function App() {
   const [showSecurityOffice, setShowSecurityOffice] = useState(() => window.location.hash === '#security-office')
+  const portraitVideoRef = useRef(null)
+
+  useEffect(() => {
+    if (showSecurityOffice) return undefined
+    const video = portraitVideoRef.current
+    if (!video) return undefined
+
+    const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const syncMotionPreference = () => {
+      if (motionQuery.matches) {
+        video.pause()
+        video.currentTime = 0
+      } else {
+        video.play().catch(() => {})
+      }
+    }
+
+    syncMotionPreference()
+    motionQuery.addEventListener?.('change', syncMotionPreference)
+    return () => motionQuery.removeEventListener?.('change', syncMotionPreference)
+  }, [showSecurityOffice])
+
   useEffect(() => {
     const update = () => setShowSecurityOffice(window.location.hash === '#security-office')
     window.addEventListener('hashchange', update)
@@ -706,6 +776,30 @@ function App() {
       ? { ...current, model: recommended }
       : current)
   }, [activeProvider, modelCatalog, assistantConfig.model])
+
+  // FreeModel and other OpenAI-compatible providers can expose a key-scoped
+  // catalog. Refresh it after the user finishes entering a key, then keep the
+  // provider's recommended model selected if the old model is unavailable.
+  useEffect(() => {
+    const remoteCatalog = modelCatalog[activeProvider]?.remoteCatalog
+    if (!assistantConfig.apiKey.trim() || !remoteCatalog) return undefined
+    let cancelled = false
+    const timer = setTimeout(() => {
+      fetchProviderModels(activeProvider, assistantConfig.apiKey)
+        .then(({ models }) => {
+          if (cancelled || !Array.isArray(models) || !models.length) return
+          setCatalog((current) => ({
+            ...current,
+            [activeProvider]: { ...current[activeProvider], models },
+          }))
+        })
+        .catch(() => {
+          // Keep the documented fallback list; the actual request will surface
+          // an actionable provider error if the key or scope is invalid.
+        })
+    }, 650)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [activeProvider, assistantConfig.apiKey, modelCatalog[activeProvider]?.remoteCatalog])
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -1229,10 +1323,6 @@ function App() {
             <span className="tv-nav-tag">Code intelligence</span>
             <div className="tv-nav-actions">
               <button className="tv-nav-cta" onClick={openSecurityOffice}><ShieldCheck size={15} />Security Office</button>
-              <span className="tv-nav-status">
-                <i aria-hidden="true" />
-                Local-first
-              </span>
               <button
                 type="button"
                 className="tv-nav-cta"
@@ -1248,88 +1338,107 @@ function App() {
 
         <main className="tv-hero">
           <div className="tv-hero-inner">
-            <span className="tv-eyebrow">
-              <i aria-hidden="true" />
-              Local scan · nothing leaves your machine
-            </span>
+            <div className="tv-hero-copy">
+              <span className="tv-eyebrow">
+                <i aria-hidden="true" />
+                Local scan · nothing leaves your machine
+              </span>
 
-            <h1 className="tv-headline">
-              Understand a GitHub repo
-              <br />
-              <span className="tv-headline-accent">in minutes.</span>
-            </h1>
+              <h1 className="tv-headline">
+                Understand a GitHub repo
+                <br />
+                <span className="tv-headline-accent">in minutes.</span>
+              </h1>
 
-            <p className="tv-lede">
-              Paste a repository URL. Aliya AI builds a clean architecture graph,
-              repo-only answers, and report-ready evidence without extra setup.
-            </p>
+              <p className="tv-lede">
+                Paste a repository URL. Aliya AI builds a clean architecture graph,
+                repo-only answers, and report-ready evidence without extra setup.
+              </p>
 
-            <div className="tv-cta">
-              {job && job.status !== 'failed' && job.status !== 'completed' ? (
-                <div className="tv-loader" role="status" aria-live="polite">
-                  <div className="tv-loader-head">
-                    <span className="tv-loader-pulse">
-                      <LoaderCircle className="spin" size={20} />
-                    </span>
-                    <div className="tv-loader-copy">
-                      <p className="tv-loader-title">{phaseLabel(job.phase)}</p>
-                      <p className="tv-loader-message">{job.message}</p>
-                    </div>
-                    <strong className="tv-loader-percent">{totalPercent}%</strong>
-                  </div>
-
-                  <div className="tv-progress" aria-label={`Total analysis ${totalPercent}%`}>
-                    <div className="tv-progress-fill" style={{ width: `${totalPercent}%` }} />
-                  </div>
-
-                  <div className="tv-steps">
-                    {ANALYSIS_PHASES.slice(0, -1).map((phase, index) => (
-                      <span
-                        key={phase}
-                        className={`tv-step ${index < currentPhaseIndex ? 'is-complete' : ''} ${phase === job.phase ? 'is-active' : ''}`}
-                      >
-                        {phaseLabel(phase)}
+              <div className="tv-cta">
+                {job && job.status !== 'failed' && job.status !== 'completed' ? (
+                  <div className="tv-loader" role="status" aria-live="polite">
+                    <div className="tv-loader-head">
+                      <span className="tv-loader-pulse">
+                        <LoaderCircle className="spin" size={20} />
                       </span>
-                    ))}
+                      <div className="tv-loader-copy">
+                        <p className="tv-loader-title">{phaseLabel(job.phase)}</p>
+                        <p className="tv-loader-message">{job.message}</p>
+                      </div>
+                      <strong className="tv-loader-percent">{totalPercent}%</strong>
+                    </div>
+
+                    <div className="tv-progress" aria-label={`Total analysis ${totalPercent}%`}>
+                      <div className="tv-progress-fill" style={{ width: `${totalPercent}%` }} />
+                    </div>
+
+                    <div className="tv-steps">
+                      {ANALYSIS_PHASES.slice(0, -1).map((phase, index) => (
+                        <span
+                          key={phase}
+                          className={`tv-step ${index < currentPhaseIndex ? 'is-complete' : ''} ${phase === job.phase ? 'is-active' : ''}`}
+                        >
+                          {phaseLabel(phase)}
+                        </span>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              ) : (
-                <>
-                  <form className="tv-form" onSubmit={handleAnalyze}>
-                    <GitBranch size={18} className="tv-form-icon" />
-                    <input
-                      value={repoUrl}
-                      onChange={(e) => setRepoUrl(e.target.value)}
-                      placeholder="https://github.com/owner/repository"
-                      aria-label="GitHub repository URL"
-                      autoFocus
-                    />
-                    <button
-                      type="submit"
-                      disabled={!repoUrl.trim()}
-                      title="Analyze repository"
-                      aria-label="Analyze repository"
-                    >
-                      <ArrowRight size={18} />
-                    </button>
-                  </form>
-                  <p className="tv-form-note">
-                    <ShieldCheck size={13} />
-                    Public repositories · Local scan · Verified graph
-                  </p>
-                </>
+                ) : (
+                  <>
+                    <form className="tv-form" onSubmit={handleAnalyze}>
+                      <GitBranch size={18} className="tv-form-icon" />
+                      <input
+                        value={repoUrl}
+                        onChange={(e) => setRepoUrl(e.target.value)}
+                        placeholder="https://github.com/owner/repository"
+                        aria-label="GitHub repository URL"
+                        autoFocus
+                      />
+                      <button
+                        type="submit"
+                        disabled={!repoUrl.trim()}
+                        title="Analyze repository"
+                        aria-label="Analyze repository"
+                      >
+                        <ArrowRight size={18} />
+                      </button>
+                    </form>
+                    <p className="tv-form-note">
+                      <ShieldCheck size={13} />
+                      Public repositories · Local scan · Verified graph
+                    </p>
+                  </>
+                )}
+              </div>
+
+              {error && <div className="tv-error">{error}</div>}
+
+              {!job && (
+                <ul className="tv-benefits">
+                  <li><Network size={15} /><span>Architecture graph</span></li>
+                  <li><Zap size={15} /><span>Short repo answers</span></li>
+                  <li><ShieldCheck size={15} /><span>Evidence-ready reports</span></li>
+                </ul>
               )}
             </div>
 
-            {error && <div className="tv-error">{error}</div>}
+            <aside className="tv-portrait-stage" aria-label="Aliya AI pixel assistant">
+              <video
+                ref={portraitVideoRef}
+                className="tv-portrait-video"
+                autoPlay
+                loop
+                muted
+                playsInline
+                preload="auto"
+        poster="/aliya-story-24s-poster.png"
+                aria-label="Animated pixel-art Aliya AI assistant"
+              >
+        <source src="/aliya-story-24s-alpha.webm" type="video/webm" />
+              </video>
+            </aside>
 
-            {!job && (
-              <ul className="tv-benefits">
-                <li><Network size={15} /><span>Architecture graph</span></li>
-                <li><Zap size={15} /><span>Short repo answers</span></li>
-                <li><ShieldCheck size={15} /><span>Local-first scan</span></li>
-              </ul>
-            )}
           </div>
         </main>
 
@@ -1885,6 +1994,7 @@ function App() {
                 />
               )}
             </div>
+
           </div>
 
           {isChatOpen ? (() => {
@@ -2164,6 +2274,11 @@ function App() {
               {activeProvider === 'custom' && (
                 <p className="settings-help">
                   Custom endpoint uses <code>ALIYA_CUSTOM_BASE_URL</code> on the server (default: local Ollama at <code>http://localhost:11434/v1</code>). An API key is optional.
+                </p>
+              )}
+              {(activeProvider === 'ollama' || activeProvider === 'lmstudio') && (
+                <p className="settings-help">
+                  This is a local OpenAI-compatible server. Start Ollama or LM Studio, load a model, then select it above; no API key is required.
                 </p>
               )}
             </div>

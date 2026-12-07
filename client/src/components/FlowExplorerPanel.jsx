@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { Play, Pause, SkipBack, SkipForward, FastForward, Info, AlertTriangle, Activity, X, Filter, CheckCircle, XCircle, ChevronRight, Layers, FileCode } from 'lucide-react';
+import { Play, Pause, SkipBack, SkipForward, FastForward, Info, AlertTriangle, Activity, X, Filter, CheckCircle, XCircle, ChevronRight, Layers, FileCode, GitBranch, ShieldCheck } from 'lucide-react';
 import { CATEGORY_COLORS, CATEGORY_LABELS } from '../graph-utils';
 
 function formatRiskLabel(kind = '') {
@@ -49,6 +49,86 @@ function getAvailableFlows(analysis) {
         layers: [...new Set(cappedStages.map((stage) => stage.layer || 'unknown'))],
       };
     });
+}
+
+function edgeTypeLabel(type = '') {
+  return type
+    .split('-')
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+}
+
+function ReverseEngineeringBrief({ analysis, currentFlow }) {
+  const ledger = analysis?.reverseEngineering || analysis?.architecture?.reverseEngineering;
+  const [showUnknowns, setShowUnknowns] = useState(false);
+  if (!ledger) return null;
+
+  const flowEdges = currentFlow?.edgeKeys?.length
+    ? (analysis?.graph?.edges || []).filter((edge) => currentFlow.edgeKeys.includes(`${edge.source}->${edge.target}`))
+    : [];
+  const flowEdgeTypes = [...new Set(flowEdges.map((edge) => edge.type).filter(Boolean))];
+
+  return (
+    <section className="reverse-engineering-brief" aria-label="Reverse engineering evidence">
+      <div className="reverse-engineering-header">
+        <div>
+          <div className="reverse-engineering-kicker"><ShieldCheck size={12} /> Evidence ledger</div>
+          <strong>{ledger.title}</strong>
+        </div>
+        <span className="reverse-engineering-mode">STATIC / SOURCE</span>
+      </div>
+      <p className="reverse-engineering-summary">{ledger.summary}</p>
+
+      <div className="reverse-engineering-metrics">
+        <div><strong>{ledger.coverage?.sourceFiles ?? 0}</strong><span>source coverage</span></div>
+        <div><strong>{ledger.coverage?.symbolCount ?? 0}</strong><span>symbols</span></div>
+        <div><strong>{ledger.coverage?.semanticEdgeCount ?? 0}</strong><span>semantic links</span></div>
+        <div><strong>{ledger.coverage?.riskCount ?? 0}</strong><span>risk signals</span></div>
+      </div>
+
+      {currentFlow && (
+        <div className="reverse-engineering-flow-proof">
+          <div className="reverse-engineering-flow-proof-title"><GitBranch size={12} /> Selected flow proof</div>
+          <div className="reverse-engineering-proof-grid">
+            <span><b>{currentFlow.evidenceEdgeCount ?? flowEdges.length}</b> verified edges</span>
+            <span><b>{currentFlow.evidenceCoverage ?? 0}%</b> stage evidence</span>
+            <span><b>{flowEdgeTypes.length}</b> edge types</span>
+          </div>
+          {flowEdgeTypes.length > 0 && (
+            <div>
+              <div className="reverse-engineering-edge-heading">Verified edge types</div>
+              <div className="reverse-engineering-edge-types">
+                {flowEdgeTypes.slice(0, 5).map((type) => <span key={type}>{edgeTypeLabel(type)}</span>)}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="reverse-engineering-methods">
+        {ledger.methods?.map((method) => (
+          <div className="reverse-engineering-method" key={method.id}>
+            <span className={`reverse-engineering-status is-${method.status}`} aria-label={method.status} />
+            <div><strong>{method.label}</strong><span>{method.detail}</span></div>
+          </div>
+        ))}
+      </div>
+
+      <button
+        type="button"
+        className="reverse-engineering-unknown-toggle"
+        onClick={() => setShowUnknowns((value) => !value)}
+        aria-expanded={showUnknowns}
+      >
+        <Info size={12} /> {showUnknowns ? 'Hide limitations' : 'Show limitations'}
+      </button>
+      {showUnknowns && (
+        <ul className="reverse-engineering-unknowns">
+          {ledger.unknowns?.map((unknown) => <li key={unknown}>{unknown}</li>)}
+        </ul>
+      )}
+    </section>
+  );
 }
 
 function StageCard({ stage, idx, isActive, isPast, color, onClick, stageRisks, totalStages }) {
@@ -251,6 +331,8 @@ export function FlowExplorerPanel({ analysis, activeFlow, setActiveFlow, onSelec
             ))}
           </select>
         </div>
+
+        <ReverseEngineeringBrief analysis={analysis} currentFlow={currentFlow} />
 
         {currentFlow && (
           <div className="flow-player">

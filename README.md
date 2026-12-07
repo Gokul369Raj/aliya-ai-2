@@ -165,6 +165,11 @@ when the repository actually has that capability: authentication, payments, cach
 websockets show up only if a dependency, a code signature or a naming convention proves them,
 and each flow reports how it was proven plus the files it covers.
 
+The Architecture Flow Explorer uses compact, source-backed boxes with labeled verified edges.
+Use **All layers**, **Frontend**, or **Backend** to focus the map without changing the underlying
+evidence. The Evidence Ledger keeps source coverage, confidence/provenance, verified edge types,
+methods, and explicit limitations visible beside the diagram.
+
 ### Commit graph
 
 A branch-lane view with author colours, merges, filters (author, message, file, date range) and
@@ -208,7 +213,21 @@ initial scan stays fast.
 - Set `ALIYA_STORAGE_ROOT=/some/path` to keep that workspace somewhere else — a mounted volume,
   for instance.
 - **Your API key is never written to disk by the server.** It travels with the request and is
-  used for that call only.
+  used for that call only. The browser can remember the configured key in local storage.
+- Repository chat builds its index locally. The selected model provider receives your question,
+  relevant history, repository metadata, and up to five short source excerpts with file and
+  line citations. Credential redaction is best effort. Set `ALIYA_AI_SOURCE_EXCERPTS=0` before starting
+  the server to suppress the source excerpts in repository chat. Metadata and history still go
+  to the selected provider. Use a local provider if the prompt must stay on your machine.
+- Architecture Flow Explorer includes a static reverse-engineering ledger. It uses bounded Babel
+  AST evidence for JavaScript/TypeScript symbols, imports, calls, dynamic imports, re-exports,
+  and route declarations, then combines it with the import, capability, and risk graphs. The
+  explorer shows the methods used, verified edge types, source coverage, and explicit unknowns;
+  static relationships are never presented as proof of runtime execution. This is the
+  repository-safe evidence workflow adapted from [Archify](https://github.com/tt-a1i/archify)
+  and [REA](https://github.com/morluto/rea).
+- See [the architecture audit and retrieval benchmark](docs/AI_ARCHITECTURE_AUDIT.md) for the
+  model, storage, and retrieval trade-offs.
 - Only **public GitHub repositories** are supported. Private repositories would need GitHub
   OAuth, which is not implemented.
 - The app is local-first by design: it is a Node server that clones to disk, so it does not run
@@ -220,7 +239,7 @@ initial scan stays fast.
 ## Development
 
 ```bash
-npm run dev      # server + client with hot reload
+npm run dev      # server + client with hot reload (stable 4173 port)
 npm run lint     # lint the client (must stay clean)
 npm run build    # production build into client/dist
 npm start        # serve the built client
@@ -245,6 +264,11 @@ node test-architecture-flows.js <repoPath> [name]  # report every flow for a clo
 `test-theme-contrast.js` is the design gate: it reads the CSS and the palette module and fails
 if any text or graphic colour drops below its floor, if a dimmed state is darker than an active
 one, or if the brand neon green is used as a category fill.
+
+The development launcher keeps the orchestrator alive and runs Vite with `--strictPort`, so a
+busy port fails clearly instead of silently moving the browser to 4174/4175. The landing-page
+module safety window is 20 seconds to accommodate cold clones and Monaco startup without a
+false “app did not load” screen.
 
 ---
 
@@ -313,21 +337,24 @@ calls, npm manifest hygiene, security headers and HTTP error responses.
 With **Enable AI team review**, the nine specialists each make an independent
 provider request; Lens, Memo and Atlas follow with their own requests. There are
 up to 12 calls per mission. Supported adapters: OpenAI, Anthropic, Gemini,
-OpenRouter, xAI, DeepSeek, Mistral, Groq and Perplexity, plus any local or hosted
-OpenAI-compatible endpoint configured as **Custom**. OpenRouter is the broadest
+OpenRouter, FreeModel, xAI, DeepSeek, Mistral, Groq, Perplexity, Together AI, Fireworks AI,
+Cerebras, DeepInfra and Hugging Face, plus local Ollama and LM Studio. All of these use the
+same OpenAI-compatible adapter, so model lists are loaded from each provider's `/models`
+endpoint when available. OpenRouter is the broadest
 option when you need a model that is not in the short picker: enter its
-`author/model` ID as a custom model. Direct-provider catalogs are intentionally
+`author/model` ID as a custom model. FreeModel can load the key-scoped model list
+from its `/v1/models` endpoint after the key is entered. Direct-provider catalogs are intentionally
 short and can change; the custom model field prevents a stale catalog entry from
 blocking a valid provider model. Source excerpts and evidence are sent to the
 selected provider. API keys from the Security Office panel are held in memory
 and are never included in scan reports. The application's existing saved chat
 configuration may prefill the panel.
 
-For the main repository chat, choose **Custom / local OpenAI-compatible** to use a
-local server such as Ollama. Set `ALIYA_CUSTOM_BASE_URL` before starting Aliya
-(the default is `http://localhost:11434/v1`) and enter the model name exposed by
-that server. Local endpoints may omit an API key; hosted providers still require
-their own key. Provider failures are reported with the provider response and the
+For the main repository chat, choose **Ollama (local)** or **LM Studio (local)** and enter
+the model loaded by that server; both can work without an API key. **Custom / local
+OpenAI-compatible** remains available for another self-hosted gateway through
+`ALIYA_CUSTOM_BASE_URL` (default `http://localhost:11434/v1`). Hosted providers still
+require their own key. Provider failures are reported with the provider response and the
 buffered request path remains available when streaming is unavailable.
 
 A matched source line proves that the line exists, **not that an exploit exists**.

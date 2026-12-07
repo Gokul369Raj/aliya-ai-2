@@ -8,7 +8,7 @@ const express = require('express');
 const { askRepository, resolveSearchIndex } = require('./ai');
 const { buildActionPrompt } = require('./action-prompts');
 const { CLIENT_DIST, MAX_FILE_RESPONSE_BYTES } = require('./constants');
-const { getModelCatalog } = require('./model-catalog');
+const { discoverProviderModels, getModelCatalog, providerRequiresApiKey } = require('./model-catalog');
 const { analyzeRepository, getCommitHistory, getRunFlow, refreshArchitecture } = require('./repo-analyzer');
 const {
   completeJob,
@@ -184,6 +184,20 @@ app.get('/api/health', (req, res) => {
 
 app.get('/api/ai/catalog', (req, res) => {
   res.json(getModelCatalog());
+});
+
+app.post('/api/ai/models', async (req, res) => {
+  const { provider, apiKey } = req.body || {};
+  if (!provider || (providerRequiresApiKey(provider) && !apiKey)) {
+    return res.status(400).json({ error: providerRequiresApiKey(provider) ? 'Provider and API key are required.' : 'Provider is required.' });
+  }
+  try {
+    const models = await discoverProviderModels(provider, apiKey);
+    return res.json({ provider, models });
+  } catch (error) {
+    // Do not echo the key or upstream response body into logs or the client.
+    return res.status(502).json({ error: error.message || 'Could not load provider models.' });
+  }
 });
 
 app.post('/api/repos/analyze', async (req, res) => {
@@ -440,7 +454,7 @@ app.post('/api/ai/ask', async (req, res) => {
     conversationHistory, // NEW: last N messages for follow-up context
   } = req.body || {};
 
-  if (!repoId || !question || (provider !== 'custom' && !apiKey)) {
+  if (!repoId || !question || (providerRequiresApiKey(provider) && !apiKey)) {
     return res.status(400).json({ error: 'Repository, question, and API key are required.' });
   }
 
@@ -487,7 +501,7 @@ app.post('/api/ai/ask/stream', async (req, res) => {
     conversationHistory,
   } = req.body || {};
 
-  if (!repoId || !question || (provider !== 'custom' && !apiKey)) {
+  if (!repoId || !question || (providerRequiresApiKey(provider) && !apiKey)) {
     return res.status(400).json({ error: 'Repository, question, and API key are required.' });
   }
 

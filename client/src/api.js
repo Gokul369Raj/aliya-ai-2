@@ -19,6 +19,13 @@ export async function fetchModelCatalog() {
   return requestJson('/api/ai/catalog')
 }
 
+export async function fetchProviderModels(provider, apiKey) {
+  return requestJson('/api/ai/models', {
+    method: 'POST',
+    body: JSON.stringify({ provider, apiKey }),
+  })
+}
+
 export async function startRepositoryAnalysis(repoUrl) {
   return requestJson('/api/repos/analyze', {
     method: 'POST',

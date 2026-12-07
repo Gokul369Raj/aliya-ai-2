@@ -30,13 +30,19 @@
             '<button onclick="location.reload()" style="padding:9px 16px;background:#0cb51a;color:#04220a;border:2px solid #111;box-shadow:3px 3px 0 #111;font-weight:700;font-size:13;cursor:pointer">Reload</button>' +
             '</div></div>'
         }
+        // Cold Vite/Monaco starts can legitimately take a few seconds on an
+        // iCloud-backed checkout. Six seconds made a healthy app look broken
+        // and forced users to reload. Give the module a real startup window.
         var timer = setTimeout(function () {
-          if (!root.firstChild) showFallback('Bundle took too long to mount (6s).')
-        }, 6000)
+          if (!root.firstChild) showFallback('Bundle took too long to mount (20s).')
+        }, 20000)
         window.addEventListener('error', function (event) {
-          if (event.target && event.target !== window && (event.target.src || event.target.href)) {
+          var target = event.target
+          // Ignore favicon/font/image errors; only a failed application module
+          // should replace the page with the startup diagnostic.
+          if (target && target.tagName === 'SCRIPT' && target.type === 'module' && target.src) {
             clearTimeout(timer)
-            showFallback('Failed to load: ' + (event.target.src || event.target.href))
+            showFallback('Failed to load: ' + target.src)
           }
         }, true)
         if (window.MutationObserver) {

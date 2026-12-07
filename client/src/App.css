@@ -28,6 +28,7 @@
   --text-muted: #6b6559;
 
   --accent: #0cb531;
+  --accent-soft: #b9f7c5;
   --accent-text: #0a6b22;
   --accent-secondary: #ff5c8a;
   --accent-glow: rgba(12, 181, 49, 0.32);
@@ -56,7 +57,6 @@
   --sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   --display: 'Space Grotesk', 'Outfit', var(--sans);
 }
-
 .aliya-mascot-canvas {
   position: relative;
   width: 100%;
@@ -2638,6 +2638,48 @@ button.graph-control-btn[title="Focus Selected"] {
   font-size: 9px;
 }
 
+.architecture-scope-switcher {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  padding: 4px;
+  border: 1px solid rgba(129, 192, 214, 0.2);
+  border-radius: 9px;
+  background: rgba(7, 16, 24, 0.72);
+}
+
+.architecture-scope-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #7896a5;
+  cursor: pointer;
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  transition: background 180ms ease, border-color 180ms ease, color 180ms ease;
+}
+
+.architecture-scope-btn:hover,
+.architecture-scope-btn:focus-visible {
+  border-color: rgba(142, 220, 243, 0.45);
+  color: #e7f8ff;
+  outline: none;
+}
+
+.architecture-scope-btn.active {
+  border-color: rgba(122, 245, 188, 0.54);
+  background: rgba(122, 245, 188, 0.13);
+  color: #7af5bc;
+}
+
 .architecture-simple-actions {
   position: absolute;
   right: 18px;
@@ -2693,6 +2735,30 @@ button.graph-control-btn[title="Focus Selected"] {
     padding: 0 9px;
   }
 
+  .architecture-scope-switcher {
+    margin-right: 190px;
+  }
+
+  .architecture-scope-btn {
+    padding: 0 7px;
+  }
+
+  .architecture-scope-btn svg {
+    display: none;
+  }
+
+}
+
+@media (max-width: 720px) {
+  .architecture-simple-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+    padding-right: 12px;
+  }
+
+  .architecture-scope-switcher {
+    margin-right: 0;
+  }
 }
 
 .architecture-simple-canvas {
@@ -2700,6 +2766,318 @@ button.graph-control-btn[title="Focus Selected"] {
   min-height: 0;
   background-image: radial-gradient(rgba(138, 220, 243, 0.10) 1px, transparent 1px);
   background-size: 22px 22px;
+}
+
+/* Archify-inspired controls, expressed in Aliya's neo-brutalist language. */
+.architecture-workbench .architecture-simple-graph {
+  background: var(--paper);
+  border-left: var(--border-w) solid var(--ink);
+  color: var(--ink);
+}
+
+.architecture-workbench .architecture-simple-toolbar {
+  background: var(--paper);
+  border-bottom: var(--border-w) solid var(--ink);
+  color: var(--ink);
+}
+
+.architecture-workbench .architecture-simple-toolbar strong,
+.architecture-workbench .architecture-simple-toolbar span {
+  color: var(--ink);
+}
+
+.architecture-toolbar-status {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  margin-left: auto;
+  padding-right: 2px;
+}
+
+.architecture-status-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 8px;
+  border: 1.5px solid var(--ink);
+  background: var(--card);
+  color: var(--ink-soft) !important;
+  font-family: var(--mono);
+  font-size: 9px !important;
+  font-weight: 800;
+  letter-spacing: .04em;
+  white-space: nowrap;
+}
+
+.architecture-status-pill.is-source {
+  background: var(--accent-soft);
+  color: var(--ink) !important;
+}
+
+.architecture-flow-scope-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 6px 13px;
+  border-bottom: var(--border-w) solid var(--ink);
+  background: var(--paper);
+}
+
+.architecture-flow-scope-label {
+  color: var(--ink-soft);
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: .12em;
+}
+
+.architecture-workbench .architecture-scope-switcher {
+  border: var(--border-w) solid var(--ink);
+  border-radius: 0;
+  background: var(--card);
+  box-shadow: var(--shadow-hard-sm);
+}
+
+.architecture-workbench .architecture-scope-btn {
+  border-radius: 0;
+  color: var(--ink-soft);
+}
+
+.architecture-workbench .architecture-scope-btn:hover,
+.architecture-workbench .architecture-scope-btn:focus-visible {
+  border-color: var(--ink);
+  color: var(--ink);
+  background: var(--accent-soft);
+}
+
+.architecture-workbench .architecture-scope-btn.active {
+  border-color: var(--ink);
+  background: var(--accent);
+  color: var(--ink);
+}
+
+.architecture-workbench .architecture-simple-actions {
+  border: var(--border-w) solid var(--ink);
+  border-radius: 0;
+  background: var(--card);
+  box-shadow: var(--shadow-hard);
+  backdrop-filter: none;
+}
+
+.architecture-workbench .architecture-flow-scope-row .architecture-scope-switcher {
+  flex: 0 0 auto;
+  margin-right: 0;
+  border: var(--border-w) solid var(--ink);
+  border-radius: 0;
+  background: var(--card);
+  box-shadow: var(--shadow-hard-sm);
+}
+
+.architecture-workbench .architecture-simple-actions .graph-control-btn {
+  border: var(--border-w) solid transparent;
+  border-radius: 0;
+  color: var(--ink);
+  background: transparent;
+}
+
+.architecture-workbench .architecture-simple-actions .graph-control-btn:hover,
+.architecture-workbench .architecture-simple-actions .graph-control-btn:focus-visible,
+.architecture-workbench .architecture-simple-actions .graph-control-btn.active {
+  border-color: var(--ink);
+  outline: none;
+  background: var(--accent-soft);
+  box-shadow: var(--shadow-hard-sm);
+}
+
+.architecture-workbench .architecture-simple-canvas {
+  background-color: var(--paper);
+  background-image: radial-gradient(rgba(17, 17, 17, 0.16) 1px, transparent 1px);
+}
+
+.architecture-workbench .architecture-simple-actions .architecture-scope-btn,
+.architecture-workbench .architecture-simple-actions .graph-control-btn {
+  min-height: 38px;
+}
+
+@media (max-width: 980px) {
+  .architecture-toolbar-status {
+    justify-content: flex-start;
+    margin-left: 0;
+  }
+
+  .architecture-simple-toolbar {
+    align-items: flex-start;
+    gap: 6px;
+    padding-right: 260px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .architecture-workbench .architecture-scope-btn,
+  .architecture-workbench .graph-control-btn {
+    transition: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .architecture-workbench .architecture-flow-scope-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .architecture-workbench .architecture-flow-scope-row .architecture-scope-switcher {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .architecture-workbench .architecture-simple-actions {
+    left: 12px;
+    right: 12px;
+    max-width: calc(100% - 24px);
+    overflow-x: auto;
+    justify-content: flex-start;
+  }
+
+  .architecture-workbench .architecture-simple-toolbar {
+    padding-right: 12px;
+  }
+}
+
+.architecture-node-index {
+  position: absolute;
+  top: 72px;
+  right: 18px;
+  z-index: 60;
+  display: flex;
+  width: min(330px, calc(100% - 36px));
+  max-height: min(560px, calc(100% - 96px));
+  flex-direction: column;
+  border: var(--border-w) solid var(--ink);
+  border-radius: 0;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow-hard-lg);
+}
+
+.architecture-node-index-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border-bottom: var(--border-w) solid var(--ink);
+}
+
+.architecture-node-index-head > div {
+  display: grid;
+  gap: 3px;
+}
+
+.architecture-node-index-head strong {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.architecture-node-index-head span {
+  color: var(--ink-soft);
+  font-family: var(--mono);
+  font-size: 9px;
+}
+
+.architecture-node-index-close {
+  display: inline-grid;
+  min-width: 30px;
+  min-height: 30px;
+  place-items: center;
+  border: var(--border-w) solid var(--ink);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.architecture-node-index-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 10px;
+  padding: 0 9px;
+  border: var(--border-w) solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.architecture-node-index-search input {
+  width: 100%;
+  min-height: 34px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.architecture-node-index-list {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 10px 10px;
+}
+
+.architecture-node-index-list button {
+  display: grid;
+  width: 100%;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 9px;
+  border: var(--border-w) solid var(--ink);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+  text-align: left;
+}
+
+.architecture-node-index-list button:hover,
+.architecture-node-index-list button:focus-visible,
+.architecture-node-index-list button.active {
+  outline: none;
+  background: var(--accent-soft);
+  box-shadow: var(--shadow-hard-sm);
+}
+
+.architecture-node-index-list button span {
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.architecture-node-index-list button small {
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-family: var(--mono);
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.architecture-node-index-list > p {
+  margin: 12px 4px 4px;
+  color: var(--ink-soft);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.architecture-workbench .architecture-simple-graph:fullscreen .architecture-node-index {
+  top: 82px;
 }
 
 .layered-flow-root {
@@ -4435,6 +4813,293 @@ button[class*="health"] {
   color: var(--text-muted);
 }
 
+/* Evidence-first architecture explorer. The explorer uses the security-office
+   midnight palette while keeping the existing graph category colors semantic. */
+.architecture-workbench {
+  --bg-app: #071018;
+  --bg-panel: #0b1722;
+  --bg-input: #0f202d;
+  --bg-hover: #132a38;
+  --border: rgba(129, 192, 214, 0.22);
+  --border-hover: rgba(129, 226, 243, 0.62);
+  --border-soft: rgba(129, 192, 214, 0.13);
+  --text-primary: #e7f8ff;
+  --text-secondary: #b6d1dc;
+  --text-muted: #7896a5;
+  --accent: #7af5bc;
+  --accent-text: #8ee4f4;
+  --accent-fg: #071018;
+  color-scheme: dark;
+  background: #071018;
+}
+
+.architecture-workbench .flow-explorer-container,
+.architecture-workbench .flow-explorer-panel,
+.architecture-workbench .flow-timeline-wrapper,
+.architecture-workbench .flow-side-card,
+.architecture-workbench .flow-summary-card,
+.architecture-workbench .flow-filter-section,
+.architecture-workbench .flow-controls,
+.architecture-workbench .flow-provenance {
+  background: var(--bg-panel);
+  color: var(--text-primary);
+}
+
+.architecture-workbench .flow-explorer-container {
+  background:
+    radial-gradient(circle at 10% 0%, rgba(126, 243, 189, 0.08), transparent 34%),
+    radial-gradient(circle at 90% 100%, rgba(142, 220, 243, 0.08), transparent 36%),
+    var(--bg-app);
+}
+
+.architecture-workbench .flow-explorer-panel {
+  border-color: var(--border);
+  box-shadow: 0 22px 68px rgba(0, 0, 0, 0.36);
+}
+
+.architecture-workbench .flow-timeline-wrapper {
+  border-color: var(--border);
+  background: #0a1620;
+}
+
+.architecture-workbench .step-indicator {
+  background: #0a1620;
+  box-shadow: 0 0 0 4px #0a1620;
+}
+
+.architecture-workbench .timeline-step.active .step-indicator {
+  box-shadow: 0 0 0 4px #0a1620, 0 0 14px currentColor;
+}
+
+.architecture-workbench .flow-side-body strong,
+.architecture-workbench .flow-empty-evidence strong,
+.architecture-workbench .flow-summary-card strong {
+  color: var(--text-primary);
+}
+
+.architecture-workbench .flow-explanation,
+.architecture-workbench .flow-empty-evidence {
+  background: rgba(122, 245, 188, 0.06);
+  border-color: rgba(122, 245, 188, 0.2);
+}
+
+.reverse-engineering-brief {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 12px;
+  border: 1px solid rgba(142, 220, 243, 0.2);
+  border-radius: 10px;
+  background: linear-gradient(145deg, rgba(15, 32, 45, 0.96), rgba(8, 22, 32, 0.96));
+}
+
+.reverse-engineering-header,
+.reverse-engineering-kicker,
+.reverse-engineering-flow-proof-title,
+.reverse-engineering-method,
+.reverse-engineering-proof-grid,
+.reverse-engineering-edge-types {
+  display: flex;
+  align-items: center;
+}
+
+.reverse-engineering-header {
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.reverse-engineering-kicker {
+  gap: 5px;
+  margin-bottom: 3px;
+  color: #8ee4f4;
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.reverse-engineering-header strong {
+  display: block;
+  color: #e7f8ff;
+  font-size: 12px;
+}
+
+.reverse-engineering-mode {
+  padding: 3px 6px;
+  border: 1px solid rgba(122, 245, 188, 0.3);
+  border-radius: 999px;
+  color: #7af5bc;
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.08em;
+}
+
+.reverse-engineering-summary {
+  margin: 0;
+  color: #9ab7c5;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.reverse-engineering-metrics,
+.reverse-engineering-proof-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.reverse-engineering-metrics > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding: 7px;
+  border: 1px solid rgba(142, 220, 243, 0.14);
+  border-radius: 7px;
+  background: rgba(7, 16, 24, 0.64);
+}
+
+.reverse-engineering-metrics strong {
+  color: #e7f8ff;
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+.reverse-engineering-metrics span,
+.reverse-engineering-proof-grid span {
+  overflow: hidden;
+  color: #7896a5;
+  font-size: 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reverse-engineering-flow-proof {
+  padding: 8px;
+  border: 1px solid rgba(122, 245, 188, 0.2);
+  border-radius: 8px;
+  background: rgba(122, 245, 188, 0.045);
+}
+
+.reverse-engineering-flow-proof-title {
+  gap: 5px;
+  margin-bottom: 7px;
+  color: #7af5bc;
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.reverse-engineering-proof-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.reverse-engineering-proof-grid b {
+  color: #e7f8ff;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.reverse-engineering-edge-heading {
+  margin: 8px 0 5px;
+  color: #8ee4f4;
+  font-family: var(--mono);
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
+.reverse-engineering-edge-types {
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.reverse-engineering-edge-types span {
+  padding: 3px 5px;
+  border: 1px solid rgba(142, 220, 243, 0.2);
+  border-radius: 999px;
+  color: #9ab7c5;
+  font-family: var(--mono);
+  font-size: 8px;
+}
+
+.reverse-engineering-methods {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.reverse-engineering-method {
+  align-items: flex-start;
+  gap: 7px;
+}
+
+.reverse-engineering-status {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: #7896a5;
+  box-shadow: 0 0 7px currentColor;
+}
+
+.reverse-engineering-status.is-observed { color: #7af5bc; background: #7af5bc; }
+.reverse-engineering-status.is-clean-observation { color: #8ee4f4; background: #8ee4f4; }
+.reverse-engineering-status.is-not-observed { color: #f4c76a; background: #f4c76a; }
+
+.reverse-engineering-method div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.reverse-engineering-method strong {
+  color: #d8eef4;
+  font-size: 9px;
+}
+
+.reverse-engineering-method span {
+  color: #7896a5;
+  font-size: 9px;
+  line-height: 1.4;
+}
+
+.reverse-engineering-unknown-toggle {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 5px;
+  padding: 4px 7px;
+  border: 1px solid rgba(142, 220, 243, 0.2);
+  border-radius: 5px;
+  color: #9ab7c5;
+  font-size: 9px;
+}
+
+.reverse-engineering-unknown-toggle:hover {
+  border-color: rgba(142, 220, 243, 0.5);
+  color: #e7f8ff;
+  background: rgba(142, 220, 243, 0.06);
+}
+
+.reverse-engineering-unknowns {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 8px 8px 8px 23px;
+  border-left: 2px solid rgba(244, 199, 106, 0.5);
+  color: #b8c9cf;
+  background: rgba(244, 199, 106, 0.045);
+  font-size: 9px;
+  line-height: 1.45;
+}
+
 /* ==========================================================================
    Landing screen — "Marquee Hero" macrostructure
    Design system adapted from the Tavus reference (cream + terminal black +
@@ -5091,6 +5756,376 @@ button[class*="health"] {
   .tv-footer {
     flex-direction: column;
     align-items: flex-start;
+  }
+}
+
+/* -------------------------------------------------------------------------
+   Architecture explorer: neo-brutalist evidence surface
+   Keep this override at the end so legacy dark explorer rules cannot leak
+   into the evidence view. Every surface uses the same paper/ink language as
+   the landing page; semantic colors are reserved for node categories and
+   verified states.
+   ------------------------------------------------------------------------- */
+.architecture-workbench {
+  --bg-app: var(--paper);
+  --bg-panel: var(--paper);
+  --bg-input: var(--card);
+  --bg-hover: var(--accent-soft);
+  --border: var(--ink);
+  --border-hover: var(--ink);
+  --border-soft: rgba(17, 17, 17, .22);
+  --text-primary: var(--ink);
+  --text-secondary: var(--ink-soft);
+  --text-muted: var(--ink-soft);
+  --accent: #0cb531;
+  --accent-text: #0a6b22;
+  --accent-fg: var(--ink);
+  color-scheme: light;
+  color: var(--ink);
+  background: var(--paper);
+  font-family: var(--sans);
+}
+
+.architecture-workbench .architecture-flow-sidebar {
+  border-right: 3px solid var(--ink);
+  background: var(--paper);
+}
+
+.architecture-workbench .flow-explorer-container {
+  background-color: var(--paper);
+  background-image: radial-gradient(rgba(17, 17, 17, .08) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.architecture-workbench .flow-explorer-panel,
+.architecture-workbench .flow-header,
+.architecture-workbench .flow-player,
+.architecture-workbench .flow-side-info {
+  background: transparent;
+  color: var(--ink);
+}
+
+.architecture-workbench .flow-header {
+  border-bottom: 3px solid var(--ink);
+}
+
+.architecture-workbench .flow-header-title h3,
+.architecture-workbench .flow-header-title p,
+.architecture-workbench .flow-filter-label,
+.architecture-workbench .flow-current-label,
+.architecture-workbench .flow-current-summary,
+.architecture-workbench .flow-current-functions,
+.architecture-workbench .flow-side-body,
+.architecture-workbench .flow-side-body strong,
+.architecture-workbench .flow-side-body span,
+.architecture-workbench .flow-evidence-value,
+.architecture-workbench .flow-explanation,
+.architecture-workbench .flow-explanation strong,
+.architecture-workbench .flow-explanation code,
+.architecture-workbench .flow-risk-content strong,
+.architecture-workbench .flow-risk-content span,
+.architecture-workbench .flow-risk-total,
+.architecture-workbench .flow-risk-hint {
+  color: var(--ink);
+}
+
+.architecture-workbench .flow-dropdown,
+.architecture-workbench .flow-timeline-wrapper,
+.architecture-workbench .flow-current-detail,
+.architecture-workbench .flow-side-card,
+.architecture-workbench .flow-risk-panel,
+.architecture-workbench .flow-explanation,
+.architecture-workbench .flow-provenance,
+.architecture-workbench .reverse-engineering-brief,
+.architecture-workbench .reverse-engineering-flow-proof {
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--card);
+  box-shadow: var(--shadow-hard-sm);
+}
+
+.architecture-workbench .flow-dropdown {
+  min-height: 46px;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-weight: 700;
+}
+
+.architecture-workbench .flow-dropdown:focus-visible,
+.architecture-workbench button:focus-visible,
+.architecture-workbench select:focus-visible,
+.architecture-workbench input:focus-visible {
+  outline: 3px solid var(--accent-secondary);
+  outline-offset: 2px;
+}
+
+.architecture-workbench .flow-badge,
+.architecture-workbench .flow-strength,
+.architecture-workbench .flow-function-chip,
+.architecture-workbench .flow-evidence-chip,
+.architecture-workbench .reverse-engineering-mode,
+.architecture-workbench .reverse-engineering-edge-types span,
+.architecture-workbench .step-risk-badge,
+.architecture-workbench .flow-risk-count {
+  border-radius: 0;
+  border: 1.5px solid var(--ink);
+  background: var(--accent-soft);
+  color: var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+.architecture-workbench .flow-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 0;
+  background: transparent;
+}
+
+.architecture-workbench .control-btn,
+.architecture-workbench .flow-close-btn,
+.architecture-workbench .reverse-engineering-unknown-toggle {
+  min-width: 44px;
+  min-height: 44px;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow-hard-sm);
+}
+
+.architecture-workbench .control-btn:hover,
+.architecture-workbench .control-btn.primary,
+.architecture-workbench .flow-close-btn:hover,
+.architecture-workbench .reverse-engineering-unknown-toggle:hover {
+  background: var(--accent-soft);
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+.architecture-workbench .flow-timeline-wrapper {
+  overflow-x: auto;
+  padding: 10px;
+}
+
+.architecture-workbench .timeline-step {
+  border-radius: 0;
+  background: var(--card);
+}
+
+.architecture-workbench .timeline-step.active,
+.architecture-workbench .timeline-step:hover {
+  background: var(--accent-soft);
+}
+
+.architecture-workbench .step-indicator {
+  border-radius: 0;
+  border-width: 2px;
+  box-shadow: none;
+}
+
+.architecture-workbench .reverse-engineering-brief {
+  box-shadow: var(--shadow-hard);
+}
+
+.architecture-workbench .reverse-engineering-kicker,
+.architecture-workbench .reverse-engineering-header strong,
+.architecture-workbench .reverse-engineering-summary,
+.architecture-workbench .reverse-engineering-metrics strong,
+.architecture-workbench .reverse-engineering-metrics span,
+.architecture-workbench .reverse-engineering-proof-grid span,
+.architecture-workbench .reverse-engineering-proof-grid b,
+.architecture-workbench .reverse-engineering-flow-proof-title,
+.architecture-workbench .reverse-engineering-edge-heading,
+.architecture-workbench .reverse-engineering-edge-types span,
+.architecture-workbench .reverse-engineering-method strong,
+.architecture-workbench .reverse-engineering-method span,
+.architecture-workbench .reverse-engineering-unknown-toggle,
+.architecture-workbench .reverse-engineering-unknowns {
+  color: var(--ink);
+}
+
+.architecture-workbench .reverse-engineering-metrics > div {
+  border: 1.5px solid var(--ink);
+  border-radius: 0;
+  background: var(--paper);
+}
+
+.architecture-workbench .reverse-engineering-status {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.architecture-workbench .architecture-simple-graph {
+  border-left: 3px solid var(--ink);
+  background: var(--paper);
+}
+
+.architecture-workbench .architecture-simple-toolbar {
+  min-height: 72px;
+  padding: 10px 440px 10px 16px;
+  border-bottom: 3px solid var(--ink);
+  background: var(--paper);
+}
+
+.architecture-workbench .architecture-simple-toolbar strong {
+  font-family: var(--display);
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: .02em;
+  text-transform: uppercase;
+}
+
+.architecture-workbench .architecture-simple-toolbar span {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.architecture-workbench .architecture-status-pill,
+.architecture-workbench .architecture-scope-switcher,
+.architecture-workbench .architecture-simple-actions {
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--card);
+  box-shadow: var(--shadow-hard-sm);
+}
+
+.architecture-workbench .architecture-status-pill {
+  min-height: 28px;
+  color: var(--ink) !important;
+  font-weight: 900;
+}
+
+.architecture-workbench .architecture-flow-scope-row {
+  min-height: 58px;
+  flex-wrap: wrap;
+  padding: 8px 16px;
+  border-bottom: 3px solid var(--ink);
+  background: var(--paper);
+}
+
+.architecture-workbench .architecture-flow-scope-label {
+  color: var(--ink);
+  font-size: 10px;
+  font-weight: 900;
+}
+
+.architecture-workbench .architecture-scope-switcher {
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+}
+
+.architecture-workbench .architecture-scope-btn {
+  min-height: 40px;
+  padding: 0 10px;
+  border: 2px solid transparent;
+  border-radius: 0;
+  color: var(--ink);
+  font-weight: 900;
+}
+
+.architecture-workbench .architecture-scope-btn:hover:not(:disabled),
+.architecture-workbench .architecture-scope-btn:focus-visible,
+.architecture-workbench .architecture-scope-btn.active {
+  border-color: var(--ink);
+  background: var(--accent-soft);
+  color: var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+.architecture-workbench .architecture-scope-btn.active {
+  background: var(--accent);
+}
+
+.architecture-workbench .architecture-scope-btn:disabled {
+  cursor: not-allowed;
+  opacity: .38;
+  filter: grayscale(1);
+}
+
+.architecture-scope-count {
+  min-width: 20px;
+  padding: 2px 4px;
+  border: 1.5px solid currentColor;
+  background: var(--paper);
+  font-family: var(--mono);
+  font-size: 9px;
+  line-height: 1;
+  text-align: center;
+}
+
+.architecture-workbench .architecture-simple-actions {
+  top: 10px;
+  right: 16px;
+  gap: 4px;
+  padding: 4px;
+  box-shadow: var(--shadow-hard);
+}
+
+.architecture-workbench .architecture-simple-actions .graph-control-btn {
+  min-height: 42px;
+  border: 2px solid transparent;
+  border-radius: 0;
+  color: var(--ink);
+  background: transparent;
+  font-weight: 900;
+}
+
+.architecture-workbench .architecture-simple-actions .graph-control-btn:hover:not(:disabled),
+.architecture-workbench .architecture-simple-actions .graph-control-btn:focus-visible,
+.architecture-workbench .architecture-simple-actions .graph-control-btn.active {
+  border-color: var(--ink);
+  background: var(--accent-soft);
+  color: var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+.architecture-workbench .architecture-simple-actions .graph-control-btn:disabled {
+  opacity: .4;
+}
+
+.architecture-workbench .architecture-simple-canvas {
+  background-color: var(--paper);
+  background-image: radial-gradient(rgba(17, 17, 17, .16) 1px, transparent 1px);
+}
+
+.architecture-workbench .empty-state {
+  margin: 24px;
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow-hard);
+}
+
+@media (max-width: 1180px) {
+  .architecture-workbench .architecture-simple-toolbar {
+    padding-right: 260px;
+  }
+}
+
+@media (max-width: 720px) {
+  .architecture-workbench .architecture-simple-toolbar {
+    padding: 10px 14px;
+  }
+
+  .architecture-workbench .architecture-simple-actions {
+    position: static;
+    max-width: calc(100% - 28px);
+    margin: 8px 14px;
+    overflow-x: auto;
+  }
+
+  .architecture-workbench .architecture-flow-scope-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .architecture-workbench .architecture-scope-switcher {
+    max-width: 100%;
+    overflow-x: auto;
   }
 }
 
@@ -7392,4 +8427,98 @@ button.graph-control-btn[title="Focus Selected"] {
    to claim the remaining space themselves. */
 .nav-actions {
   margin-left: auto;
+}
+
+/* ── Landing hero ----------------------------------------------------------
+   Keep the portrait in the hero, but remove the old card/layout around it.
+   The transparent character now sits directly on the paper background. */
+.tv-hero-inner {
+  max-width: 1240px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 390px);
+  align-items: center;
+  gap: clamp(36px, 7vw, 96px);
+  text-align: left;
+}
+
+.tv-hero {
+  align-items: center;
+}
+
+.tv-landing {
+  overflow-y: hidden;
+}
+
+.tv-hero-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 24px;
+}
+
+.tv-hero-copy .tv-lede {
+  max-width: 620px;
+}
+
+.tv-hero-copy .tv-cta {
+  align-items: flex-start;
+}
+
+.tv-hero-copy .tv-benefits {
+  justify-content: flex-start;
+}
+
+.tv-portrait-stage {
+  width: min(100%, 360px);
+  aspect-ratio: 478 / 850;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+}
+
+.tv-portrait-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: transparent;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tv-portrait-video {
+    animation: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .tv-hero-inner {
+    grid-template-columns: 1fr;
+    gap: 34px;
+    text-align: center;
+  }
+
+  .tv-hero-copy {
+    align-items: center;
+  }
+
+  .tv-hero-copy .tv-cta,
+  .tv-hero-copy .tv-benefits {
+    align-items: center;
+    justify-content: center;
+  }
+
+  .tv-portrait-stage {
+    width: min(82vw, 340px);
+    justify-self: center;
+    grid-row: 1;
+  }
+
+  .tv-hero-copy {
+    grid-row: 2;
+  }
 }

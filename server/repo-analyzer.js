@@ -634,13 +634,13 @@ function buildGraph({
   const codeIntelligence = buildCodeIntelligence(files);
   const nodeAnnotations = architecture.nodeAnnotations || {};
 
-  const pushEdge = (source, target, type) => {
+  const pushEdge = (source, target, type, metadata = {}) => {
     const key = `${source}|${target}|${type}`;
     if (edgeKeySet.has(key)) {
       return;
     }
     edgeKeySet.add(key);
-    edges.push({ source, target, type });
+    edges.push({ source, target, type, ...metadata });
   };
 
   for (const folder of folderNodes) {
@@ -671,7 +671,9 @@ function buildGraph({
   }
 
   for (const semanticEdge of architecture.semanticEdges || []) {
-    pushEdge(semanticEdge.source, semanticEdge.target, semanticEdge.type);
+    pushEdge(semanticEdge.source, semanticEdge.target, semanticEdge.type, {
+      evidence: semanticEdge.evidence || null,
+    });
   }
 
   const fileNodes = files.map((file) => {
@@ -792,6 +794,7 @@ function buildGraph({
       risks: architecture.risks,
       deadNodeIds: architecture.deadNodeIds,
       brokenNodeIds: architecture.brokenNodeIds,
+      reverseEngineering: architecture.reverseEngineering,
     },
     structure,
     files: files.map((file) => ({

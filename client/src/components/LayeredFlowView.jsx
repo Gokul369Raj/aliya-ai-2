@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import cytoscape from 'cytoscape'
 import fcose from 'cytoscape-fcose'
-import { Expand, RotateCcw, Shrink, Target, ZoomIn, ZoomOut } from 'lucide-react'
-import { CATEGORY_COLORS, CATEGORY_LABELS, VIZ_PALETTE, getNodeCategoryLabel } from '../graph-utils'
+import { Cpu, Database, Download, Expand, Layers3, ListTree, Network, PanelsTopLeft, RotateCcw, Route, ScanSearch, Server, ShieldCheck, Shrink, Target, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { CATEGORY_COLORS, CATEGORY_LABELS, getNodeCategoryLabel } from '../graph-utils'
 
 cytoscape.use(fcose)
 
@@ -38,10 +38,14 @@ const FLOW_CATEGORY_HINTS = {
   startup: ['config', 'backend', 'routing', 'middleware', 'api', 'controller', 'service', 'database', 'cache'],
 }
 
-const BASE_NODE_LIMIT = 40
+// Keep the primary path readable. The full graph remains available through the
+// repository explorer; this canvas is an evidence-led architecture map, not a
+// dependency dump.
+const BASE_NODE_LIMIT = 24
 const EXPANSION_BATCH = 8
 const MAX_EXPANDED_NODES = 140
-const MAX_RENDERED_EDGES = 220
+const MAX_RENDERED_EDGES = 96
+const SEMANTIC_LABEL_LIMIT = 24
 const COLUMN_WIDTH = 312
 const COLUMN_GAP = 160
 const NODE_WIDTH = 272
@@ -55,6 +59,80 @@ const MIN_SCALE = 0.12
 const MAX_SCALE = 4.5
 const ZOOM_STEP = 1.18
 
+const DIAGRAM_SCOPES = {
+  all: {
+    id: 'all',
+    label: 'All layers',
+    icon: Layers3,
+    categories: null,
+  },
+  frontend: {
+    id: 'frontend',
+    label: 'Frontend',
+    icon: PanelsTopLeft,
+    categories: new Set(['frontend', 'ui', 'component', 'state', 'routing']),
+    pathHints: ['client', 'frontend', 'web', 'components'],
+  },
+  backend: {
+    id: 'backend',
+    label: 'Backend',
+    icon: Server,
+    categories: new Set(['backend', 'api', 'controller', 'middleware', 'auth', 'service', 'database', 'cache', 'response', 'infrastructure', 'config', 'errors', 'repository', 'source', 'utilities', 'utils', 'unknown']),
+    pathHints: ['server', 'backend', 'api', 'route', 'routes', 'controller', 'controllers', 'service', 'services', 'worker'],
+  },
+  api: {
+    id: 'api',
+    label: 'API / Routing',
+    icon: Network,
+    categories: new Set(['routing', 'api', 'controller', 'middleware']),
+    pathHints: ['api', 'route', 'routes', 'router', 'controller', 'controllers', 'middleware'],
+  },
+  data: {
+    id: 'data',
+    label: 'Data / State',
+    icon: Database,
+    categories: new Set(['database', 'cache', 'state', 'response']),
+    pathHints: ['model', 'models', 'database', 'db', 'schema', 'store', 'state', 'cache'],
+  },
+  security: {
+    id: 'security',
+    label: 'Security',
+    icon: ShieldCheck,
+    categories: new Set(['auth']),
+    pathHints: ['auth', 'security', 'permission', 'permissions', 'guard', 'token', 'session'],
+  },
+  runtime: {
+    id: 'runtime',
+    label: 'Runtime / Infra',
+    icon: Cpu,
+    categories: new Set(['backend', 'service', 'infrastructure', 'config', 'errors', 'utils', 'unknown']),
+    pathHints: ['server', 'worker', 'config', 'configs', 'infra', 'infrastructure', 'error', 'errors', 'util', 'utils'],
+  },
+}
+
+const FRONTEND_CATEGORIES = DIAGRAM_SCOPES.frontend.categories
+
+function matchesDiagramScope(node, stage, scopeId) {
+  const scope = DIAGRAM_SCOPES[scopeId] || DIAGRAM_SCOPES.all
+  if (!scope.categories) return true
+  const normalizedPath = String(node?.path || '').replaceAll('\\', '/').toLowerCase()
+  const layer = String(stage?.layer || getNodeCategoryLabel(node) || 'unknown').toLowerCase()
+  const frontendPath = /(^|\/)(client|frontend|web|app|src\/components)(\/|$)/.test(normalizedPath)
+  const backendPath = /(^|\/)(server|backend|api|routes?|controllers?|services?|models?|database|db|worker)(\/|$)/.test(normalizedPath)
+  const pathHintMatch = (scope.pathHints || []).some((hint) => (
+    normalizedPath.split('/').includes(hint)
+    || normalizedPath.includes(`/${hint}.`)
+  ))
+
+  if (scope.id === 'frontend') {
+    return FRONTEND_CATEGORIES.has(layer) || (frontendPath && !backendPath)
+  }
+  if (scope.id === 'backend') {
+    return backendPath || (!frontendPath && !FRONTEND_CATEGORIES.has(layer))
+  }
+  return scope.categories.has(layer) || pathHintMatch
+}
+
 function getNodeId(nodeRef) {
   return typeof nodeRef === 'object' ? nodeRef?.id : nodeRef
 }
@@ -65,6 +143,20 @@ function scoreNode(node) {
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value))
+}
+
+function formatEdgeType(type = '') {
+  return type
+    .split('-')
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ')
+}
+
+function graphMotionDuration(defaultDuration = 260) {
+  return typeof window !== 'undefined'
+    && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ? 0
+    : defaultDuration
 }
 
 function sortByPriority(nodes, flowStageMap, adjacency) {
@@ -78,7 +170,7 @@ function sortByPriority(nodes, flowStageMap, adjacency) {
   })
 }
 
-function buildExpandedFlow(activeFlow, analysis, expandedNodes) {
+function buildExpandedFlow(activeFlow, analysis, expandedNodes, viewScope = 'all') {
   if (!activeFlow || !analysis?.graph?.nodes?.length) return null
 
   const nodes = analysis.graph.nodes
@@ -132,6 +224,7 @@ function buildExpandedFlow(activeFlow, analysis, expandedNodes) {
   const visibleNodes = [...included]
     .map((nodeId) => nodesById.get(nodeId))
     .filter(Boolean)
+    .filter((node) => matchesDiagramScope(node, flowStageMap.get(node.id), viewScope))
 
   const visibleIds = new Set(visibleNodes.map((node) => node.id))
   const visibleEdges = edges
@@ -191,6 +284,26 @@ function buildExpandedFlow(activeFlow, analysis, expandedNodes) {
     layeredNodes,
     orderedLayers,
     expandedNodeCount: visibleNodes.length,
+  }
+}
+
+// Cytoscape's default destroyRenderer() clears its host with raw
+// `container.removeChild(...)`. React may be committing a layer change at the
+// same time, so keep teardown outside that shared DOM mutation path. Hiding
+// the container from Cytoscape makes destroy idempotent; Element.remove() is
+// safe when a renderer child has already been detached.
+function disposeCytoscape(instance, host) {
+  if (!instance || instance.destroyed?.()) return
+
+  const originalContainer = instance.container
+  try {
+    instance.container = () => null
+    instance.destroy()
+  } catch {
+    // A renderer can already be half-destroyed during a concurrent unmount.
+  } finally {
+    instance.container = originalContainer
+    while (host?.firstChild) host.firstChild.remove()
   }
 }
 
@@ -365,26 +478,82 @@ export function LayeredFlowView({
   const rootRef = useRef(null)
   const containerRef = useRef(null)
   const cyRef = useRef(null)
+  const onHoverRef = useRef(onHover)
+  const onSelectRef = useRef(onSelect)
   const [selectedLocalNodeId, setSelectedLocalNodeId] = useState('')
   const [isGraphFullscreen, setIsGraphFullscreen] = useState(false)
+  const [viewScope, setViewScope] = useState('all')
+  const [showNodeIndex, setShowNodeIndex] = useState(false)
+  const [nodeQuery, setNodeQuery] = useState('')
+  const [traceMode, setTraceMode] = useState(false)
+  const [semanticLens, setSemanticLens] = useState(false)
+
+  const unscopedFlow = useMemo(
+    () => buildExpandedFlow(activeFlow, analysis, new Set(), 'all'),
+    [activeFlow?.id, activeFlow?.nodes, activeFlow?.stages, activeFlow?.layers, activeFlow?.edgeKeys, analysis],
+  )
 
   const expandedFlow = useMemo(
-    () => buildExpandedFlow(activeFlow, analysis, new Set()),
-    [
-      activeFlow?.id,
-      activeFlow?.nodes,
-      activeFlow?.stages,
-      activeFlow?.layers,
-      activeFlow?.edgeKeys,
-      analysis,
-    ],
+    () => viewScope === 'all'
+      ? unscopedFlow
+      : buildExpandedFlow(activeFlow, analysis, new Set(), viewScope),
+    [activeFlow?.id, activeFlow?.nodes, activeFlow?.stages, activeFlow?.layers, activeFlow?.edgeKeys, analysis, unscopedFlow, viewScope],
   )
+
+  const scopeCounts = useMemo(() => {
+    const stageLookup = new Map((activeFlow?.stages || []).map((stage) => [stage.nodeId, stage]))
+    return Object.keys(DIAGRAM_SCOPES).reduce((counts, scopeId) => {
+      counts[scopeId] = (unscopedFlow?.visibleNodes || []).filter((node) => (
+        matchesDiagramScope(node, stageLookup.get(node.id), scopeId)
+      )).length
+      return counts
+    }, {})
+  }, [activeFlow?.stages, unscopedFlow])
 
   const currentFlowNodeId = activeFlow?.nodes?.[activeFlow?.currentIndex] || ''
   const focusNodeId = activeFlow?.isPlaybackActive ? currentFlowNodeId : ''
+  const nodeIndex = useMemo(() => (
+    (expandedFlow?.visibleNodes || [])
+      .map((node) => ({
+        ...node,
+        stageIndex: (activeFlow?.stages || []).findIndex((stage) => stage.nodeId === node.id),
+      }))
+      .sort((left, right) => {
+        const leftStage = left.stageIndex < 0 ? Number.MAX_SAFE_INTEGER : left.stageIndex
+        const rightStage = right.stageIndex < 0 ? Number.MAX_SAFE_INTEGER : right.stageIndex
+        return leftStage - rightStage || String(left.label || '').localeCompare(String(right.label || ''))
+      })
+  ), [activeFlow?.stages, expandedFlow?.visibleNodes])
+
+  const filteredNodeIndex = useMemo(() => {
+    const query = nodeQuery.trim().toLowerCase()
+    if (!query) return nodeIndex
+    return nodeIndex.filter((node) => `${node.label || ''} ${node.path || ''}`.toLowerCase().includes(query))
+  }, [nodeIndex, nodeQuery])
+
+  // Parent selection state can legitimately change the callback identity. Keep
+  // Cytoscape's event handlers pointed at the latest callbacks without making
+  // the graph instance tear down and remount on every node click.
+  useEffect(() => {
+    onHoverRef.current = onHover
+    onSelectRef.current = onSelect
+  }, [onHover, onSelect])
 
   useEffect(() => {
-    if (!containerRef.current || !expandedFlow?.visibleNodes?.length) return
+    const container = containerRef.current
+    if (!container) return
+
+    // Cytoscape owns the children it mounts into the host. Dispose the prior
+    // instance before mounting the next one, but never ask React to reconcile
+    // Cytoscape-owned children. Mutating that child list during a concurrent
+    // React commit is what caused the intermittent `removeChild` exception.
+    const previous = cyRef.current
+    cyRef.current = null
+    if (previous) {
+      disposeCytoscape(previous, container)
+    }
+
+    if (!expandedFlow?.visibleNodes?.length) return
 
     const stageIndexByNode = new Map((activeFlow?.stages || []).map((stage, index) => [stage.nodeId, index]))
     const nodes = expandedFlow.visibleNodes.map((node) => {
@@ -397,6 +566,8 @@ export function LayeredFlowView({
       return {
         data: {
           id: node.id,
+          // Keep the canvas label short like Archify's boxes; the full source
+          // path remains available in the evidence/inspector panel on select.
           label: node.label,
           path: node.path || node.label,
           layer,
@@ -414,12 +585,23 @@ export function LayeredFlowView({
         source: edge.source,
         target: edge.target,
         flowEdge: activeFlow?.edgeKeys?.includes(`${edge.source}->${edge.target}`),
+        edgeType: edge.type || 'relationship',
+        semanticLabelEligible: index < SEMANTIC_LABEL_LIMIT,
+        edgeLabel: semanticLens
+          && index < SEMANTIC_LABEL_LIMIT
+          && activeFlow?.edgeKeys?.includes(`${edge.source}->${edge.target}`)
+          ? formatEdgeType(edge.type || 'relationship')
+          : '',
       },
       classes: activeFlow?.edgeKeys?.includes(`${edge.source}->${edge.target}`) ? 'flow-edge' : 'context-edge',
     }))
 
     const cy = cytoscape({
       container: containerRef.current,
+      // Keep the CSS pixel coordinate system stable in the split workbench.
+      // High-DPI backing-store scaling otherwise doubles the graph's pan and
+      // leaves the boxes below the visible canvas in some embedded browsers.
+      pixelRatio: 1,
       minZoom: 0.18,
       maxZoom: 3.5,
       wheelSensitivity: 0.22,
@@ -429,59 +611,55 @@ export function LayeredFlowView({
           selector: 'node',
           style: {
             label: 'data(label)',
-            width: 'data(size)',
-            height: 'data(size)',
-            shape: 'ellipse',
-            // Neo-brutalist label: ink text on a white plate with an ink rule.
+            width: 154,
+            height: 58,
+            shape: 'rectangle',
             color: '#111111',
             'font-size': 10,
-            'text-background-color': '#ffffff',
-            'text-background-opacity': 1,
-            'text-background-padding': 3,
-            'text-border-width': 1,
-            'text-border-color': '#111111',
-            'text-valign': 'bottom',
-            'text-margin-y': 5,
-            'background-color': 'data(color)',
+            'font-family': 'ui-monospace, SFMono-Regular, Menlo, monospace',
+            'text-wrap': 'wrap',
+            'text-max-width': 142,
+            'text-valign': 'center',
+            'text-halign': 'center',
+            'background-color': '#fffdf8',
             'border-width': 2,
-            'border-color': '#111111',
+            'border-color': 'data(color)',
           },
         },
         {
           selector: 'node.primary-flow',
           style: {
-            'border-width': 2,
-            'border-color': '#140206',
-            'shadow-blur': 12,
-            'shadow-color': 'data(color)',
-            'shadow-opacity': 0.45,
+            'border-width': 3,
+            'border-color': '#111111',
+            'background-color': '#b9f7c5',
+            color: '#111111',
           },
         },
         {
           selector: 'node.current',
           style: {
             'border-width': 4,
-            'border-color': VIZ_PALETTE.cyan,
-            color: '#140206',
-            'font-size': 12,
-            'shadow-blur': 26,
-            'shadow-color': VIZ_PALETTE.cyan,
-            'shadow-opacity': 0.85,
+            'border-color': '#111111',
+            'background-color': '#ffd23f',
+            color: '#111111',
+            'font-size': 11,
           },
         },
         {
           selector: 'node.selected',
           style: {
             'border-width': 4,
-            'border-color': '#140206',
-            color: '#140206',
+            'border-color': '#111111',
+            'background-color': '#ff5c8a',
+            color: '#111111',
           },
         },
         {
           selector: 'node.hovered',
           style: {
             'border-width': 3,
-            'border-color': '#140206',
+            'border-color': '#111111',
+            'background-color': '#ffd23f',
           },
         },
         {
@@ -491,29 +669,41 @@ export function LayeredFlowView({
         {
           selector: 'edge',
           style: {
-            width: 1.1,
-            'line-color': VIZ_PALETTE.blue,
-            'target-arrow-color': VIZ_PALETTE.blue,
+            label: 'data(edgeLabel)',
+            width: 1.5,
+            'line-color': '#111111',
+            'target-arrow-color': '#111111',
             'target-arrow-shape': 'triangle',
             'curve-style': 'bezier',
             opacity: 0.45,
+            color: '#111111',
+            'font-size': 7,
+            'font-family': 'ui-monospace, SFMono-Regular, Menlo, monospace',
+            'text-background-color': '#fffdf8',
+            'text-background-opacity': 0.98,
+            'text-background-padding': 2,
+            'text-border-width': 1,
+            'text-border-color': '#111111',
+            'text-rotation': 'autorotate',
           },
         },
         {
           selector: 'edge.flow-edge',
           style: {
-            width: 2,
-            'line-color': VIZ_PALETTE.cyan,
-            'target-arrow-color': VIZ_PALETTE.cyan,
+            width: 2.4,
+            'line-color': '#0cb531',
+            'target-arrow-color': '#0cb531',
             opacity: 0.8,
+            color: '#111111',
+            'font-size': 8,
           },
         },
         {
           selector: 'edge.linked',
           style: {
-            width: 2.8,
-            'line-color': VIZ_PALETTE.vermillion,
-            'target-arrow-color': VIZ_PALETTE.vermillion,
+            width: 3,
+            'line-color': '#ff5c8a',
+            'target-arrow-color': '#ff5c8a',
             opacity: 0.95,
           },
         },
@@ -521,21 +711,25 @@ export function LayeredFlowView({
           selector: 'edge.dimmed',
           style: { opacity: 0.08 },
         },
+        {
+          selector: '.trace-dimmed',
+          style: { opacity: 0.12 },
+        },
       ],
     })
 
     cy.on('tap', 'node', (event) => {
       const nodeId = event.target.id()
       setSelectedLocalNodeId((current) => (current === nodeId ? '' : nodeId))
-      onSelect(nodeId)
+      onSelectRef.current?.(nodeId)
     })
 
     cy.on('mouseover', 'node', (event) => {
-      onHover(event.target.id())
+      onHoverRef.current?.(event.target.id())
     })
 
     cy.on('mouseout', 'node', () => {
-      onHover('')
+      onHoverRef.current?.('')
     })
 
     cy.layout({
@@ -543,8 +737,8 @@ export function LayeredFlowView({
       animate: false,
       fit: true,
       padding: 52,
-      nodeRepulsion: 9000,
-      idealEdgeLength: (edge) => (edge.data('flowEdge') ? 70 : 95),
+      nodeRepulsion: 5200,
+      idealEdgeLength: (edge) => (edge.data('flowEdge') ? 115 : 150),
       gravity: 0.18,
       numIter: 1000,
       randomize: true,
@@ -552,17 +746,40 @@ export function LayeredFlowView({
 
     cyRef.current = cy
 
+    // The workbench can finish measuring one frame after Cytoscape mounts
+    // (especially when the explorer opens from a tab). Re-measure and fit on
+    // the next paint so the evidence boxes never land outside the visible
+    // canvas or appear as a blank paper surface.
+    requestAnimationFrame(() => {
+      if (cyRef.current !== cy || cy.destroyed?.()) return
+      cy.resize()
+      cy.fit(null, 52)
+    })
+
     return () => {
-      cy.destroy()
-      cyRef.current = null
+      if (cyRef.current === cy) cyRef.current = null
+      disposeCytoscape(cy, containerRef.current || container)
     }
-  }, [activeFlow?.edgeKeys, activeFlow?.id, activeFlow?.stages, expandedFlow, onHover, onSelect])
+  }, [activeFlow?.edgeKeys, activeFlow?.id, activeFlow?.stages, expandedFlow])
 
   useEffect(() => {
     const cy = cyRef.current
     if (!cy) return
 
-    cy.elements().removeClass('current selected hovered dimmed linked')
+    cy.elements().removeClass('current selected hovered dimmed linked trace-dimmed')
+
+    cy.edges().forEach((edge) => {
+      edge.data('edgeLabel', semanticLens
+        && edge.data('semanticLabelEligible')
+        && edge.data('flowEdge')
+        ? formatEdgeType(edge.data('edgeType') || 'relationship')
+        : '')
+    })
+
+    if (traceMode) {
+      const route = cy.nodes('.primary-flow').union(cy.edges('.flow-edge'))
+      cy.elements().difference(route).addClass('trace-dimmed')
+    }
 
     if (currentFlowNodeId) {
       cy.getElementById(currentFlowNodeId).addClass('current')
@@ -577,10 +794,10 @@ export function LayeredFlowView({
         node.addClass('selected')
         neighborhood.addClass('linked')
         cy.elements().difference(neighborhood).addClass('dimmed')
-        cy.animate({ fit: { eles: focusNodeId ? neighborhood : node.closedNeighborhood(), padding: 96 }, duration: 260 })
+        cy.animate({ fit: { eles: focusNodeId ? neighborhood : node.closedNeighborhood(), padding: 96 }, duration: graphMotionDuration() })
       }
     }
-  }, [currentFlowNodeId, focusNodeId, selectedLocalNodeId])
+  }, [currentFlowNodeId, focusNodeId, selectedLocalNodeId, semanticLens, traceMode])
 
   const resetView = useCallback(() => {
     cyRef.current?.fit(null, 52)
@@ -599,8 +816,29 @@ export function LayeredFlowView({
     const cy = cyRef.current
     if (!cy || !currentFlowNodeId) return
     const node = cy.getElementById(currentFlowNodeId)
-    if (node.length) cy.animate({ fit: { eles: node.closedNeighborhood(), padding: 90 }, duration: 260 })
+    if (node.length) cy.animate({ fit: { eles: node.closedNeighborhood(), padding: 90 }, duration: graphMotionDuration() })
   }, [currentFlowNodeId])
+
+  const focusNode = useCallback((nodeId) => {
+    const cy = cyRef.current
+    if (!cy || !nodeId) return
+    setSelectedLocalNodeId(nodeId)
+    onSelectRef.current?.(nodeId)
+    const node = cy.getElementById(nodeId)
+    if (node.length) cy.animate({ fit: { eles: node.closedNeighborhood(), padding: 90 }, duration: graphMotionDuration() })
+  }, [])
+
+  const exportDiagram = useCallback(() => {
+    const cy = cyRef.current
+    if (!cy) return
+    const png = cy.png({ full: true, scale: 2, bg: '#f3eee7' })
+    const anchor = document.createElement('a')
+    anchor.href = png
+    anchor.download = `${activeFlow?.id || 'architecture-flow'}.png`
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+  }, [activeFlow?.id])
 
   useEffect(() => {
     const handleFullscreenChange = () => {
@@ -625,15 +863,93 @@ export function LayeredFlowView({
     await rootRef.current?.requestFullscreen()
   }, [])
 
+  const visibleEdgeCount = expandedFlow?.visibleEdges?.length || 0
+  const verifiedEdgeCount = expandedFlow?.visibleEdges?.filter((edge) => (
+    activeFlow?.edgeKeys?.includes(`${edge.source}->${edge.target}`)
+  )).length || 0
+
   return (
     <div ref={rootRef} className="architecture-simple-graph">
       <div className="architecture-simple-toolbar">
         <div>
           <strong>{expandedFlow?.label || 'Architecture Graph'}</strong>
-          <span>{expandedFlow?.expandedNodeCount || 0} nodes · simple 2D graph</span>
+          <span>{expandedFlow?.expandedNodeCount || 0} boxes · {DIAGRAM_SCOPES[viewScope]?.label || 'All layers'} view · source-backed</span>
+        </div>
+        <div className="architecture-toolbar-status" aria-live="polite">
+          <span className="architecture-status-pill is-source">SOURCE-BACKED</span>
+          <span className="architecture-status-pill">{activeFlow?.confidence ?? '—'}% confidence</span>
+          <span className="architecture-status-pill">{verifiedEdgeCount}/{visibleEdgeCount} verified edges</span>
+        </div>
+      </div>
+      <div className="architecture-flow-scope-row">
+        <span className="architecture-flow-scope-label">VIEW</span>
+        <div className="architecture-scope-switcher" role="group" aria-label="Architecture layer view">
+          {Object.entries(DIAGRAM_SCOPES).map(([scopeId, scope]) => {
+            const Icon = scope.icon
+            const nodeCount = scopeCounts[scopeId] || 0
+            const isUnavailable = scopeId !== 'all' && nodeCount === 0
+            return (
+              <button
+                key={scopeId}
+                type="button"
+                className={`architecture-scope-btn ${viewScope === scopeId ? 'active' : ''}`}
+                aria-pressed={viewScope === scopeId}
+                disabled={isUnavailable}
+                title={isUnavailable ? `No source-backed ${scope.label.toLowerCase()} boxes in this flow` : `Show ${nodeCount} source-backed ${scope.label.toLowerCase()} boxes`}
+                onClick={() => { setViewScope(scopeId); setSelectedLocalNodeId('') }}
+              >
+                <Icon size={12} aria-hidden="true" />
+                <span>{scope.label}</span>
+                <small className="architecture-scope-count">{nodeCount}</small>
+              </button>
+            )
+          })}
         </div>
       </div>
       <div className="architecture-simple-actions" aria-label="Architecture graph controls">
+        <button
+          className={`graph-control-btn ${traceMode ? 'active' : ''}`}
+          onClick={() => setTraceMode((value) => !value)}
+          title="Trace the verified route"
+          aria-label="Trace route"
+          aria-pressed={traceMode}
+          disabled={!expandedFlow?.visibleNodes?.length}
+        >
+          <Route size={15} />
+          <span>Route</span>
+        </button>
+        <button
+          className={`graph-control-btn ${semanticLens ? 'active' : ''}`}
+          onClick={() => setSemanticLens((value) => !value)}
+          title="Show semantic edge labels and relationship types"
+          aria-label="Semantic lens"
+          aria-pressed={semanticLens}
+          disabled={!expandedFlow?.visibleEdges?.length}
+        >
+          <ScanSearch size={15} />
+          <span>Lens</span>
+        </button>
+        <button
+          className={`graph-control-btn ${showNodeIndex ? 'active' : ''}`}
+          onClick={() => setShowNodeIndex((value) => !value)}
+          title="Open node index"
+          aria-label="Node index"
+          aria-pressed={showNodeIndex}
+          disabled={!expandedFlow?.visibleNodes?.length}
+        >
+          <ListTree size={15} />
+          <span>Nodes</span>
+        </button>
+        <button
+          className="graph-control-btn"
+          onClick={exportDiagram}
+          title="Export diagram as PNG"
+          aria-label="Export diagram"
+          disabled={!expandedFlow?.visibleNodes?.length}
+        >
+          <Download size={15} />
+          <span>Export</span>
+        </button>
         {currentFlowNodeId && (
           <button className="graph-control-btn" onClick={focusCurrent} title="Focus Current Step">
             <Target size={15} />
@@ -662,10 +978,47 @@ export function LayeredFlowView({
           <span>{isGraphFullscreen ? 'Exit' : 'Fullscreen'}</span>
         </button>
       </div>
-      {expandedFlow?.visibleNodes?.length ? (
-        <div ref={containerRef} className="architecture-simple-canvas" />
-      ) : (
-        <div className="empty-state"><p>Select a flow to view architecture graph.</p></div>
+      {/* Keep the Cytoscape host mounted while a layer changes.  Replacing this
+          host with the empty-state node makes React reconcile a DOM subtree
+          that Cytoscape owns, which is the source of the intermittent
+          `removeChild` crash when switching Backend ⇄ Frontend. */}
+      <div
+        ref={containerRef}
+        className="architecture-simple-canvas"
+        aria-hidden={!expandedFlow?.visibleNodes?.length}
+        style={!expandedFlow?.visibleNodes?.length ? { display: 'none' } : undefined}
+      />
+      {!expandedFlow?.visibleNodes?.length && (
+        <div className="empty-state">
+          <strong>{activeFlow ? `No ${DIAGRAM_SCOPES[viewScope]?.label || 'selected'} boxes in this flow` : 'Select a flow to view architecture graph'}</strong>
+          <p>{activeFlow ? 'This is an evidence result, not an invented placeholder. Try All layers or choose an API/Application flow.' : 'Choose a verified flow from the explorer.'}</p>
+        </div>
+      )}
+      {showNodeIndex && expandedFlow?.visibleNodes?.length > 0 && (
+        <aside className="architecture-node-index" aria-label="Node index">
+          <div className="architecture-node-index-head">
+            <div>
+              <strong>Node index</strong>
+              <span>{filteredNodeIndex.length} of {nodeIndex.length} source-backed boxes</span>
+            </div>
+            <button type="button" className="architecture-node-index-close" onClick={() => setShowNodeIndex(false)} aria-label="Close node index" title="Close node index">
+              <X size={14} />
+            </button>
+          </div>
+          <label className="architecture-node-index-search">
+            <ScanSearch size={13} />
+            <input value={nodeQuery} onChange={(event) => setNodeQuery(event.target.value)} placeholder="Find a node" aria-label="Find a node" />
+          </label>
+          <div className="architecture-node-index-list">
+            {filteredNodeIndex.map((node) => (
+              <button type="button" key={node.id} className={selectedLocalNodeId === node.id ? 'active' : ''} onClick={() => focusNode(node.id)}>
+                <span>{node.label || node.path}</span>
+                <small>{node.path || 'source-backed node'}</small>
+              </button>
+            ))}
+            {!filteredNodeIndex.length && <p>No matching source-backed nodes.</p>}
+          </div>
+        </aside>
       )}
     </div>
   )
