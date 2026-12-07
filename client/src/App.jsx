@@ -177,6 +177,15 @@ const FALLBACK_MODEL_CATALOG = {
   },
 }
 
+const PORTRAIT_SCENE_CAPTIONS = [
+  { text: "I can't understand this codebase.", lines: ["I can't understand", 'this codebase.'] },
+  { text: 'Maybe Aliya AI can help.', lines: ['Maybe Aliya AI', 'can help.'] },
+  { text: "Just drop your repo. I'll map it for you.", lines: ['Just drop your repo.', "I'll map it for you."] },
+  { text: 'Architecture mapped. Now it makes sense.', lines: ['Architecture mapped.', 'Now it makes sense.'] },
+  { text: 'Vulnerability found. Needs attention.', lines: ['Vulnerability found.', 'Needs attention.'] },
+  { text: 'Fixed, verified, and documented.', lines: ['Fixed, verified,', 'and documented.'] },
+]
+
 const ANALYSIS_PHASES = ['queued', 'cloning', 'parsing', 'building-graph', 'complete']
 
 function clampPercent(value) {
@@ -586,6 +595,17 @@ function buildFollowUps(analysis, messages) {
 function App() {
   const [showSecurityOffice, setShowSecurityOffice] = useState(() => window.location.hash === '#security-office')
   const portraitVideoRef = useRef(null)
+  const [portraitSceneIndex, setPortraitSceneIndex] = useState(0)
+  const handlePortraitTimeUpdate = useCallback((event) => {
+    const duration = Number.isFinite(event.currentTarget.duration) && event.currentTarget.duration > 0
+      ? event.currentTarget.duration
+      : 24
+    const sceneIndex = Math.min(
+      PORTRAIT_SCENE_CAPTIONS.length - 1,
+      Math.floor((event.currentTarget.currentTime / duration) * PORTRAIT_SCENE_CAPTIONS.length),
+    )
+    setPortraitSceneIndex((current) => current === sceneIndex ? current : sceneIndex)
+  }, [])
 
   useEffect(() => {
     if (showSecurityOffice) return undefined
@@ -1434,9 +1454,25 @@ function App() {
                 preload="auto"
         poster="/aliya-story-24s-poster.png"
                 aria-label="Animated pixel-art Aliya AI assistant"
+                onLoadedMetadata={() => setPortraitSceneIndex(0)}
+                onTimeUpdate={handlePortraitTimeUpdate}
               >
         <source src="/aliya-story-24s-alpha.webm" type="video/webm" />
               </video>
+              <div
+                className="tv-thought-overlay"
+                aria-label={`Aliya is thinking: ${PORTRAIT_SCENE_CAPTIONS[portraitSceneIndex].text}`}
+              >
+                <div className="tv-thought-cloud">
+                  <p>
+                    {PORTRAIT_SCENE_CAPTIONS[portraitSceneIndex].lines.map((line) => (
+                      <span key={line}>{line}</span>
+                    ))}
+                  </p>
+                  <span className="tv-thought-dot tv-thought-dot-large" aria-hidden="true" />
+                  <span className="tv-thought-dot tv-thought-dot-small" aria-hidden="true" />
+                </div>
+              </div>
             </aside>
 
           </div>

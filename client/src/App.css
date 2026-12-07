@@ -8402,13 +8402,13 @@ button.graph-control-btn[title="Focus Selected"] {
    badge sat below the fold on every laptop. Let the hero take whatever is left
    after the nav and footer instead of claiming the whole screen for itself. */
 .tv-hero {
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   min-height: 0;
   padding: clamp(32px, 6vh, 72px) 40px;
 }
 
 .tv-landing {
-  overflow-y: hidden;
+  overflow-y: auto;
 }
 
 /* On a genuinely short window, clipping is worse than scrolling. */
@@ -8436,9 +8436,9 @@ button.graph-control-btn[title="Focus Selected"] {
   max-width: 1240px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(280px, 390px);
+  grid-template-columns: minmax(0, 0.88fr) minmax(340px, 470px);
   align-items: center;
-  gap: clamp(36px, 7vw, 96px);
+  gap: clamp(28px, 4vw, 56px);
   text-align: left;
 }
 
@@ -8447,7 +8447,7 @@ button.graph-control-btn[title="Focus Selected"] {
 }
 
 .tv-landing {
-  overflow-y: hidden;
+  overflow: hidden;
 }
 
 .tv-hero-copy {
@@ -8455,7 +8455,9 @@ button.graph-control-btn[title="Focus Selected"] {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 24px;
+  gap: clamp(16px, 2.5vw, 32px);
+  padding-top: 0;
+  transform: translateY(clamp(-56px, -5vh, -26px));
 }
 
 .tv-hero-copy .tv-lede {
@@ -8471,13 +8473,101 @@ button.graph-control-btn[title="Focus Selected"] {
 }
 
 .tv-portrait-stage {
-  width: min(100%, 360px);
+  position: relative;
+  width: min(100%, 440px);
   aspect-ratio: 478 / 850;
   justify-self: end;
+  transform: translateX(clamp(-48px, -3vw, -18px));
   display: flex;
   align-items: center;
   justify-content: center;
   background: transparent;
+}
+
+/* The landing footer is intentionally omitted from the first-screen hero. */
+.tv-landing > .tv-footer {
+  display: none;
+}
+
+/* The source animation carries a rectangular caption. Cover only that
+   transparent top band and redraw it as a softer thought cloud, so the
+   character remains pixel-perfect while the scene reads as thinking. */
+.tv-thought-overlay {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  height: 36%;
+  background: var(--tv-cream);
+  pointer-events: none;
+}
+
+.tv-thought-cloud {
+  position: absolute;
+  top: clamp(138px, 19%, 166px);
+  left: 50%;
+  width: min(92%, 370px);
+  min-height: 132px;
+  padding: 34px 28px 42px;
+  display: grid;
+  place-items: center;
+  transform: translateX(-50%);
+  border: 0;
+  border-radius: 0;
+  background: var(--tv-ink);
+  clip-path: polygon(7% 35%, 12% 17%, 26% 10%, 39% 17%, 52% 7%, 67% 15%, 82% 10%, 94% 25%, 91% 43%, 97% 60%, 84% 74%, 68% 71%, 53% 90%, 37% 78%, 21% 90%, 7% 76%, 11% 58%, 3% 47%);
+  color: var(--tv-ink);
+  text-align: center;
+}
+
+.tv-thought-cloud::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  z-index: 0;
+  background: var(--tv-cream-2);
+  clip-path: polygon(7% 35%, 12% 17%, 26% 10%, 39% 17%, 52% 7%, 67% 15%, 82% 10%, 94% 25%, 91% 43%, 97% 60%, 84% 74%, 68% 71%, 53% 90%, 37% 78%, 21% 90%, 7% 76%, 11% 58%, 3% 47%);
+}
+
+.tv-thought-cloud::after {
+  display: none;
+}
+
+.tv-thought-cloud p {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  font-family: var(--tv-mono);
+  font-size: clamp(13px, 1.8vw, 18px);
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+}
+
+.tv-thought-cloud p span {
+  display: block;
+}
+
+.tv-thought-dot {
+  position: absolute;
+  z-index: 2;
+  border: 0;
+  border-radius: 0;
+  background: var(--tv-ink);
+  clip-path: polygon(0 25%, 25% 25%, 25% 0, 75% 0, 75% 25%, 100% 25%, 100% 75%, 75% 75%, 75% 100%, 25% 100%, 25% 75%, 0 75%);
+}
+
+.tv-thought-dot-large {
+  width: 24px;
+  height: 24px;
+  bottom: -31px;
+  left: 43%;
+}
+
+.tv-thought-dot-small {
+  width: 14px;
+  height: 14px;
+  bottom: -52px;
+  left: 52%;
 }
 
 .tv-portrait-video {
@@ -8504,6 +8594,8 @@ button.graph-control-btn[title="Focus Selected"] {
 
   .tv-hero-copy {
     align-items: center;
+    padding-top: 0;
+    transform: none;
   }
 
   .tv-hero-copy .tv-cta,
@@ -8516,9 +8608,25 @@ button.graph-control-btn[title="Focus Selected"] {
     width: min(82vw, 340px);
     justify-self: center;
     grid-row: 1;
+    transform: none;
+  }
+
+  .tv-thought-cloud {
+    width: min(88%, 320px);
+    top: clamp(70px, 12%, 88px);
   }
 
   .tv-hero-copy {
     grid-row: 2;
+  }
+}
+
+@media (max-height: 620px) {
+  .tv-landing {
+    overflow-y: auto;
+  }
+
+  .tv-portrait-stage {
+    width: min(82vw, 340px);
   }
 }
